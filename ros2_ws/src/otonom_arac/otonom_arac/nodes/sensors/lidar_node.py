@@ -1,5 +1,6 @@
 import math
 import threading
+import time
 import numpy as np
 import rclpy
 from rclpy.node import Node
@@ -245,7 +246,12 @@ class LidarNode(Node):
 
         # --- Tünel tespiti ---
         # Her iki yan duvar da 2000 mm içindeyse ve önde yol varsa tünel içindeyiz
-        in_tunnel = bool(sol > 0 and sag > 0 and sol < 2000 and sag < 2000 and on > 500)
+        in_tunnel = bool(
+            sol > 0 and sag > 0 and
+            sol < 2000 and sag < 2000 and
+            on > 500 and
+            0.4 < (sol / max(sag, 1.0)) < 2.5  
+        )
 
         # Pozitif offset → sol duvar daha uzak, sağ duvar daha yakın → sola dönmeli
         # sol - sag > 0  ⟹  sol > sag  ⟹  araç sağa kaymış  ⟹  sola düzelt
@@ -302,14 +308,12 @@ class LidarNode(Node):
                 print(f'[LIDAR] ⚠ ENGEL TESPİT: hareketli/kritik | mesafe={_m:.2f}m', flush=True)
             self._last_engel = engel_durum
 
-        import time as _time
-        self._last_scan_time    = _time.time()
+        self._last_scan_time    = time.time()
         self._lidar_on_mesafe   = on / 1000.0 if on > 0 else 0.0
         self._lidar_nokta_sayisi = len(tarama)
 
     def _terminal_status_1s(self):
-        import time as _time
-        _now = _time.time()
+        _now = time.time()
         if self._last_scan_time > 0 and (_now - self._last_scan_time) > 3.0:
             print(f'[LIDAR] ✗ Tarama verisi gelmiyor! ({_now - self._last_scan_time:.0f}s süredir)', flush=True)
         elif self._last_scan_time > 0:

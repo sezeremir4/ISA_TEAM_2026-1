@@ -27,7 +27,7 @@ if ROS2_AVAILABLE:
             
             #Todo: Teensy bağlantısı
             try:
-                self.teensy = serial.Serial(teensy_port, teensy_baudrate, timeout=1)
+                self.teensy = serial.Serial(teensy_port, teensy_baudrate, timeout=0.015)  # FIX BUG-3: 50Hz bütçesi
                 self.get_logger().info(f'Teensy bağlandı: {teensy_port} @ {teensy_baudrate}')
                 # TERMINAL: bağlantı özeti
                 print(f'[TEENSY] Bağlandı: {teensy_port} @ {teensy_baudrate} baud | 50Hz', flush=True)

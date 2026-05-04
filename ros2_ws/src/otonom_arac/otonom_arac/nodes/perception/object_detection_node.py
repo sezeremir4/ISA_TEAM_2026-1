@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
@@ -97,11 +98,12 @@ class ObjectDetectionNode(Node):
             self.get_logger().error('YOLO bulunamadı, nesne tespiti çalışmayacak.')
             print('[DETECTION] ✗ YOLO bulunamadı — nesne tespiti devre dışı', flush=True)
         # TERMINAL: 5s özet için sayaçlar
-        import time as _time
         self._det_total_count = 0
         self._det_last_class = '-'
-        self._det_last_summary = _time.time()
+        self._det_last_summary = time.time()
         # LOG DÜZENLEME: 5s özet timer kaldırıldı
+        self._last_logged_class = ''   # FIX BUG-5
+        self._same_class_count = 0     # FIX BUG-5
 
     def point_cloud_callback(self, msg):
         """
@@ -211,10 +213,6 @@ class ObjectDetectionNode(Node):
                 distance_msg.data = best_distance
                 self.distance_publisher.publish(distance_msg)
 
-                if not hasattr(self, '_last_logged_class'):
-                    self._last_logged_class = ''
-                    self._same_class_count = 0
-
                 if best_class != self._last_logged_class:
                     if self._same_class_count > 1:
                         self.get_logger().info(
@@ -235,7 +233,7 @@ class ObjectDetectionNode(Node):
                 self._det_last_class = best_class
             else:
                 # LOG DÜZENLEMETabela yok — sadece önceden bir tabela varken değişince bas
-                if hasattr(self, '_last_logged_class') and self._last_logged_class != '':
+                if self._last_logged_class != '':
                     print('[DETECTION] Tabela yok', flush=True)
                     self._last_logged_class = ''
 

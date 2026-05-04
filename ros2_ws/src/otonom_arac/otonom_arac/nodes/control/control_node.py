@@ -65,6 +65,7 @@ class ControlNode(Node):
 
         self.lidar_sol_mesafe = 9999.0
         self.lidar_sag_mesafe = 9999.0
+        self.lidar_on_mesafe = 9999.0  # FIX BUG-2
         self.tunnel_offset = 0.0
         self.in_tunnel = False
 
@@ -186,6 +187,7 @@ class ControlNode(Node):
 
     def lidar_distances_callback(self, msg):
         if len(msg.data) >= 4:
+            self.lidar_on_mesafe  = msg.data[0]  # FIX BUG-2
             self.lidar_sol_mesafe = msg.data[1]
             self.lidar_sag_mesafe = msg.data[2]
 
@@ -292,23 +294,68 @@ class ControlNode(Node):
                 self.get_logger().info('Sabit engel - kaçınma başlıyor')
                 self.gecis('engel_kacin_sol')
                 return
+            # FIX BUG-1: tabela/tünel/açı mantığı buraya taşındı (ikinci lane_following bloğu kaldırıldı)
+            if self.yeni_tab == "durak":
+                self.gecis('durak_yaklas')
+            elif self.yeni_tab == "dur":
+                self.get_logger().info('DUR tabelası - 8 saniye duruyorum')
+                self.gecis('dur_bekle')
+            elif self.yeni_tab == "girilmez" and self.solRedCount >= 10:
+                self.get_logger().info('GİRİLMEZ - Sola dönüyorum')
+                self.gecis('girilmez_sol')
+            elif self.yeni_tab == "sag":
+                self.get_logger().info('SAĞ tabelası - Sağa dönüyorum')
+                self.gecis('sag_don')
+            elif self.yeni_tab == "park_yasakiki":
+                self.get_logger().info('PARK görevi başlıyor')
+                self.gecis('park_ileri_hizala')
+            else:
+                if self.in_tunnel:
+                    # Tünel modu: LiDAR ile duvar takibi
+                    correction = -self.tunnel_offset * 0.03
+                    correction = max(-20, min(20, int(correction)))
+                    self.send_control_command(correction, ileri_geri=40, vites=0)
+                    self.get_logger().debug(f'Tünel modu: offset={self.tunnel_offset:.0f}mm, düzeltme={correction}')
+                elif self.current_angle is not None:
+                    angle = self.current_angle
+                    if angle < 0:
+                        angle -= 4
+                    elif angle > 0:
+                        angle += 3
+                    self.send_control_command(angle, ileri_geri=50, vites=0)
+                else:
+                    self.get_logger().debug('Aci verisi yok, bekliyorum')
+            return  # FIX BUG-1: explicit return, elif chain'e düşmemek için
 
 
         if self.state == 'engel_kacin_sol':
-            self.send_control_command(-30, ileri_geri=50, vites=0)
-            if self.state_counter >= 30: 
+            if self.lidar_sol_mesafe < 100:  # FIX BUG-2: sol duvar koruması
+                self.send_control_command(0, 0, 0)
                 self.gecis('engel_kacin_sag')
+            else:
+                self.send_control_command(-30, ileri_geri=50, vites=0)
+                if self.state_counter >= 30:
+                    self.gecis('engel_kacin_sag')
 
         elif self.state == 'engel_kacin_sag':
-            self.send_control_command(30, ileri_geri=50, vites=0)
-            if self.state_counter >= 30:   
+            if self.lidar_sag_mesafe < 100:  # FIX BUG-2: sağ duvar koruması
+                self.send_control_command(0, 0, 0)
                 self.gecis('engel_kacin_ileri')
+            else:
+                self.send_control_command(30, ileri_geri=50, vites=0)
+                if self.state_counter >= 30:
+                    self.gecis('engel_kacin_ileri')
 
         elif self.state == 'engel_kacin_ileri':
-            self.send_control_command(25, ileri_geri=50, vites=0)
-            if self.state_counter >= 67:  
+            if self.lidar_on_mesafe < 200:  # FIX BUG-2: ön engel koruması
+                self.send_control_command(0, 0, 0)
                 self.engel_durumu = 0
                 self.gecis('lane_following')
+            else:
+                self.send_control_command(25, ileri_geri=50, vites=0)
+                if self.state_counter >= 67:
+                    self.engel_durumu = 0
+                    self.gecis('lane_following')
 
         elif self.state == 'durak_yaklas':
             if self.durakPixel >= 1200:
@@ -402,7 +449,6 @@ class ControlNode(Node):
 
         elif self.state == 'park_geri_al':
             self.get_logger().info('PARK: park_geri_al') if self.state_counter == 1 else None
-            # Engel koruması: sol mesafe 150mm altına düşerse hemen park_dur2'ye geç
             if self.lidar_sol_mesafe < 150:
                 self.get_logger().info('PARK: park_geri_al → engel koruması (sol < 150mm)')
                 self.gecis('park_dur2')
@@ -440,39 +486,6 @@ class ControlNode(Node):
             else:
                 self.send_control_command(0, ileri_geri=0, vites=0)
 
-        elif self.state == 'lane_following':
-            if self.yeni_tab == "durak":
-                self.gecis('durak_yaklas')
-            elif self.yeni_tab == "dur":
-                self.get_logger().info('DUR tabelası - 8 saniye duruyorum')
-                self.gecis('dur_bekle')
-            elif self.yeni_tab == "girilmez" and self.solRedCount >= 10:
-                self.get_logger().info('GİRİLMEZ - Sola dönüyorum')
-                self.gecis('girilmez_sol')
-            elif self.yeni_tab == "sag":
-                self.get_logger().info('SAĞ tabelası - Sağa dönüyorum')
-                self.gecis('sag_don')
-            elif self.yeni_tab == "park_yasakiki":
-                self.get_logger().info('PARK görevi başlıyor')
-                self.gecis('park_ileri_hizala')
-            else:
-                if self.in_tunnel:
-                    # Tünel modu: LiDAR ile duvar takibi
-                    correction = -self.tunnel_offset * 0.03
-                    correction = max(-20, min(20, int(correction)))
-                    self.send_control_command(correction, ileri_geri=40, vites=0)
-                    self.get_logger().debug(f'Tünel modu: offset={self.tunnel_offset:.0f}mm, düzeltme={correction}')
-                elif self.current_angle is not None:
-                    angle = self.current_angle
-                    if angle < 0:
-                        angle -= 4
-                    elif angle > 0:
-                        angle += 3
-                    self.send_control_command(angle, ileri_geri=50, vites=0)
-                else:
-                    self.get_logger().debug('Aci verisi yok, bekliyorum')
-
-    # LOG DÜZENLEME: _terminal_status_1s ve _terminal_health_5s kaldırıldı
 
     def destroy_node(self):
         if self.arduino:
@@ -482,8 +495,6 @@ class ControlNode(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = ControlNode()
-    # MultiThreadedExecutor: imu_timer (serial blocking) ve control_loop ayrı thread'lerde
-    # çalışır — biri diğerini bloklayamaz → control jitter ortadan kalkar
     executor = MultiThreadedExecutor(num_threads=3)
     executor.add_node(node)
     try:

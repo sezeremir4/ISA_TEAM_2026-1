@@ -21,7 +21,7 @@ if ROS2_AVAILABLE:
             
             try:
                 import serial
-                self.arduino = serial.Serial(port, baudrate, timeout=1)
+                self.arduino = serial.Serial(port, baudrate, timeout=0.015)  
                 # NOT: time.sleep(2) kaldırıldı — ilk birkaç okuma boş/bozuk olabilir,
                 # read_joystick zaten bozuk veriyi sessizce atlıyor
                 self.arduino.reset_input_buffer()

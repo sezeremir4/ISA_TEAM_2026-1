@@ -300,7 +300,7 @@ class ControlNode(Node):
             elif self.yeni_tab == "dur":
                 self.get_logger().info('DUR tabelası - 8 saniye duruyorum')
                 self.gecis('dur_bekle')
-            elif self.yeni_tab == "girilmez" and self.solRedCount >= 10:
+            elif self.yeni_tab == "girilmez" :
                 self.get_logger().info('GİRİLMEZ - Sola dönüyorum')
                 self.gecis('girilmez_sol')
             elif self.yeni_tab == "sag":

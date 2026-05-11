@@ -188,9 +188,12 @@ try:
             # Point cloud çıktısı için ayrı ZED instance (opsiyonel, şimdilik devre dışı)
             self._depth_enabled = False
 
+            print('[CAM][DEBUG] zed.open() çağrılıyor...', flush=True)
             err = self.zed.open(init_params)
+            print(f'[CAM][DEBUG] zed.open() sonucu: {err}', flush=True)
             if err != sl.ERROR_CODE.SUCCESS:
                 raise RuntimeError(f'ZED açılamadı: {err}')
+            print('[CAM][DEBUG] ZED başarıyla açıldı.', flush=True)
 
             cam_info = self.zed.get_camera_information()
             resolution = cam_info.camera_configuration.resolution
@@ -447,6 +450,11 @@ class CameraNode(Node):
         _probe_zed_put_sum  = 0.0
         _probe_zed_eset_sum = 0.0
 
+        if self.camera is None:
+            print('[CAM][ERROR] ZED kamera başlatılamadı — capture loop çalışmıyor!', flush=True)
+            self.get_logger().error('ZED capture loop başlamadı: camera is None')
+            return
+
         while self._running and self.camera is not None:
             try:
                 # PROBE: grab süresi
@@ -486,7 +494,10 @@ class CameraNode(Node):
                         _probe_zed_grab_sum = 0.0
                         _probe_zed_put_sum  = 0.0
                         _probe_zed_eset_sum = 0.0
-            except Exception:
+            except Exception as cap_err:
+                self.get_logger().error(
+                    f'ZED capture hata: {cap_err}', throttle_duration_sec=2.0)
+                print(f'[CAM][ERROR] ZED grab hatası: {cap_err}', flush=True)
                 time.sleep(0.001)  # hata döngüsünde CPU spike engelle
 
     def _zed_publish_loop(self):

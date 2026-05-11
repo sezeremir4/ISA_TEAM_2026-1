@@ -710,18 +710,12 @@ class MainWindow(QWidget):
 
 
 def main(args=None):
-    # ── GC Optimizasyonu ──
-    # gc.freeze(): import sırasında oluşturulan tüm nesneleri (modüller, sınıflar) ölümsüz nesle taşı.
-    # GC bu nesneleri bir daha taramaz → gen-2 toplama süresi %60-80 azalır.
     gc.freeze()
-    # Threshold: gen-0 için 700 (varsayılan) yerine 1000 — daha az sık tetiklensin.
-    # gen-1 ve gen-2 için 15 (varsayılan 10) — biraz daha toleranslı.
     gc.set_threshold(1000, 15, 15)
 
     rclpy.init(args=args)
     ros_node = GuiNode()
 
-    # ROS2 spin ayrı thread'de — UI'yı bloke etmez
     spin_thread = threading.Thread(
         target=lambda: rclpy.spin(ros_node),
         daemon=False
@@ -732,7 +726,6 @@ def main(args=None):
     window = MainWindow(ros_node)
     window.show()
 
-    # Qt timer sadece UI günceller — ROS callback'leri arka planda zaten çalışıyor
     timer = QTimer()
     timer.timeout.connect(window.update_ui)
     timer.start(33)  # ~30 FPS UI refresh

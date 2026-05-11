@@ -4,12 +4,13 @@ from launch_ros.actions import Node
 #Todo: Tüm gerekli düğümleri başlatan bir başlatma dosyası oluştur
 def generate_launch_description():
     return LaunchDescription([
-        #Todo:Kamera Node — yüksek frekanslı, log dosyasına
+        #Todo:Kamera Node — ZED hata teşhisi için ekranda
         Node(
             package='otonom_arac',
             executable='camera_node',
             name='camera_node',
-            output='log',
+            output='screen',
+            emulate_tty=True,
         ),
         
         #Todo:Şerit Algılama Node — yüksek frekanslı, log dosyasına

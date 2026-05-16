@@ -17,7 +17,7 @@ if 'QT_QPA_PLATFORM_PLUGIN_PATH' not in os.environ:
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
-from std_msgs.msg import Int32, Bool, String
+from std_msgs.msg import Int32, Bool, String, Float32
 from sensor_msgs.msg import Image, LaserScan
 
 # Düşük latency QoS profili — sadece en son frame, eski frame'ler drop edilir
@@ -41,12 +41,6 @@ from otonom_arac.perf.metrics import FPSMeter, CallbackTimer, PerfPublisher  # n
 
 import sys  # noqa: E402
 import gc    # noqa: E402
-try:
-    import pyqtgraph as pg
-    from sklearn.cluster import DBSCAN
-    ADVANCED_LIDAR = True
-except ImportError:
-    ADVANCED_LIDAR = False
 from PyQt5.QtWidgets import (  # noqa: E402
     QApplication, QWidget, QLabel,
     QGridLayout, QVBoxLayout, QHBoxLayout,
@@ -54,6 +48,13 @@ from PyQt5.QtWidgets import (  # noqa: E402
 )
 from PyQt5.QtCore import Qt, QTimer  # noqa: E402
 from PyQt5.QtGui import QImage, QPixmap  # noqa: E402
+try:
+    import pyqtgraph as pg
+    from sklearn.cluster import DBSCAN
+    ADVANCED_LIDAR = True
+except Exception as e:
+    print(f"[WARN] pyqtgraph/DBSCAN import başarısız: {e}")
+    ADVANCED_LIDAR = False
 
 
 if ADVANCED_LIDAR:
@@ -195,6 +196,9 @@ class GuiNode(Node):
         # Algoritma
         self.algorithm = "Bekleniyor"
 
+        # Şerit açısı (/lane/angle)
+        self.lane_angle = 0.0
+
         # Lidar
         self.lidar_data = None
         self._lidar_lock = threading.Lock()
@@ -265,6 +269,7 @@ class GuiNode(Node):
             depth=1
         )
         self.create_subscription(LaserScan, '/lidar/scan', self.lidar_callback, _LIDAR_QOS)
+        self.create_subscription(Float32, '/lane/angle', self.lane_angle_callback, 10)
 
     # ─── Callback'ler ───────────────────────────────────
     def zed_callback(self, msg):
@@ -326,6 +331,9 @@ class GuiNode(Node):
 
     def detection_callback(self, msg):
         self.detection_text = msg.data
+
+    def lane_angle_callback(self, msg):
+        self.lane_angle = msg.data
 
     def lidar_callback(self, msg):
         if not ADVANCED_LIDAR:
@@ -408,13 +416,12 @@ class InfoWindow(QWidget):
 
         layout = QVBoxLayout()
         self.lbl_mod       = QLabel()
-        self.lbl_hiz       = QLabel()
-        self.lbl_direksiyon= QLabel()
+        self.lbl_bev_angle = QLabel()
         self.lbl_vites     = QLabel()
         self.lbl_algoritma = QLabel()
         self.lbl_nesne     = QLabel()
 
-        for lbl in [self.lbl_mod, self.lbl_hiz, self.lbl_direksiyon,
+        for lbl in [self.lbl_mod, self.lbl_bev_angle,
                     self.lbl_vites, self.lbl_algoritma, self.lbl_nesne]:
             lbl.setStyleSheet("font-size: 14px; padding: 4px;")
             layout.addWidget(lbl)
@@ -433,8 +440,7 @@ class InfoWindow(QWidget):
     def _refresh(self):
         n = self.ros_node
         self.lbl_mod.setText(f"Mod:        {n.mode_str}")
-        self.lbl_hiz.setText(f"Hız:        {n.ileri_geri}")
-        self.lbl_direksiyon.setText(f"Direksiyon: {n.sag_sol}")
+        self.lbl_bev_angle.setText(f"BEV Açı:    {n.lane_angle:.1f}°")
         self.lbl_vites.setText(f"Vites:      {n.vites}")
         self.lbl_algoritma.setText(f"Algoritma:  {n.algorithm}")
         self.lbl_nesne.setText(f"Tespit:     {n.detection_text}")
@@ -481,6 +487,8 @@ class MainWindow(QWidget):
 
         grid = QGridLayout()
         grid.setSpacing(5)
+        grid.setRowStretch(0, 1)
+        grid.setRowStretch(1, 1)
 
         self.label_zed = self._make_camera_label("ZED Kamera")
         self.label_realsense = self._make_camera_label("RealSense")
@@ -551,12 +559,11 @@ class MainWindow(QWidget):
         layout = QVBoxLayout()
 
         self.lbl_mod        = QLabel("Mod: MANUEL")
-        self.lbl_hiz        = QLabel("Hız: 0")
-        self.lbl_direksiyon = QLabel("Direksiyon: 127")
+        self.lbl_bev_angle  = QLabel("BEV Açı: 0.0°")
         self.lbl_vites      = QLabel("Vites: 0")
         self.lbl_algoritma  = QLabel("Algoritma: Bekleniyor")
 
-        for lbl in [self.lbl_mod, self.lbl_hiz, self.lbl_direksiyon,
+        for lbl in [self.lbl_mod, self.lbl_bev_angle,
                     self.lbl_vites, self.lbl_algoritma]:
             lbl.setStyleSheet("font-size: 16px; padding: 8px;")
             layout.addWidget(lbl)
@@ -594,8 +601,7 @@ class MainWindow(QWidget):
 
         try:
             self.lbl_mod.setText(f"Mod: {node.mode_str}")
-            self.lbl_hiz.setText(f"Hız: {node.ileri_geri}")
-            self.lbl_direksiyon.setText(f"Direksiyon: {node.sag_sol}")
+            self.lbl_bev_angle.setText(f"BEV Açı: {node.lane_angle:.1f}°")
             self.lbl_vites.setText(f"Vites: {node.vites}")
             self.lbl_algoritma.setText(f"Algoritma: {node.algorithm}")
 

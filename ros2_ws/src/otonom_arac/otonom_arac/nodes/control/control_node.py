@@ -159,7 +159,7 @@ class ControlNode(Node):
             self._imu_kesilen_logged = True
 
     def lane_angle_callback(self, msg):
-        self.current_angle = int(msg.data)
+        self.current_angle = float(msg.data)
         # TERMINAL: lane zaman güncelle
         self._lane_last_time = time.time()
 
@@ -274,6 +274,12 @@ class ControlNode(Node):
 
         self.state_counter += 1
 
+        # Güvenlik: 1 saniyedir lane/angle gelmiyorsa açıyı sıfırla
+        if self._lane_last_time > 0 and (time.time() - self._lane_last_time) > 1.0:
+            if self.current_angle is not None:
+                print('[CONTROL] ⚠ Lane angle zaman aşımı — açı sıfırlandı', flush=True)
+            self.current_angle = None
+
         if self.state == 'lane_following':
             if self.engel_durumu == 2:
                 # Log azaltma: İlk kez logla, bitince kaç kez tekrar ettiğini göster
@@ -350,11 +356,15 @@ class ControlNode(Node):
             if self.lidar_on_mesafe < 200:  # FIX BUG-2: ön engel koruması
                 self.send_control_command(0, 0, 0)
                 self.engel_durumu = 0
+                self.yeni_tab = None
+                self.tabela_gecmisi.clear()
                 self.gecis('lane_following')
             else:
                 self.send_control_command(25, ileri_geri=50, vites=0)
                 if self.state_counter >= 67:
                     self.engel_durumu = 0
+                    self.yeni_tab = None
+                    self.tabela_gecmisi.clear()
                     self.gecis('lane_following')
 
         elif self.state == 'durak_yaklas':

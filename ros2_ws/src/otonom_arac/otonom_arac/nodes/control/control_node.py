@@ -251,15 +251,10 @@ class ControlNode(Node):
         vites_msg.data = int(vites)
         self.vites_pub.publish(vites_msg)
 
-        if self.arduino:
-            try:
-                if ileri_geri == 0:
-                    self.arduino.write(b"100\n")
-                else:
-                    pc_aci = max(-32, min(32, int(sag_sol)))
-                    self.arduino.write(f"{pc_aci}\n".encode())
-            except Exception as e:
-                self.get_logger().warning(f'Arduino yazma hatası: {e}')
+        # NOT: Teensy'ye doğrudan serial yazma KALDIRILDI.
+        # Komutlar ROS topic'leri üzerinden teensy_node'a iletilir,
+        # teensy_node doğru "CH1,CH3,CH7,CH10,PC_ACI\n" formatında gönderir.
+        # self.arduino (ttyUSB11) yalnızca IMU okumak için kullanılır (imu_okuma).
 
     def _corrected_angle(self):
         """Mevcut açıya mekanik direksiyon biasını uygular. None dönebilir."""

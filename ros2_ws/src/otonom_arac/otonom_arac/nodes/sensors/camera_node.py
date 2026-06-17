@@ -352,6 +352,36 @@ class CameraNode(Node):
         self._pc_interval_ns = int(1e9 / 5)
         self._next_pc_capture_ns = 0
 
+        # Buffer'lar thread başlamadan önce hazırlanmalı (race condition fix)
+        self._zed_msg = Image()
+        self._zed_msg.encoding = 'rgb8'
+        self._zed_msg.is_bigendian = False
+        self._zed_msg.height = 180
+        self._zed_msg.width  = 320
+        self._zed_msg.step   = 320 * 3
+        self._zed_buf = bytearray(320 * 180 * 3)
+        self._zed_msg.data = self._zed_buf
+        self._zed_np_view = np.frombuffer(self._zed_buf, dtype=np.uint8)
+
+        self._rs_msg = Image()
+        self._rs_msg.encoding = 'rgb8'
+        self._rs_msg.is_bigendian = False
+        self._rs_msg.height = 240
+        self._rs_msg.width  = 320
+        self._rs_msg.step   = 320 * 3
+        self._rs_buf = bytearray(320 * 240 * 3)
+        self._rs_msg.data = self._rs_buf
+        self._rs_np_view = np.frombuffer(self._rs_buf, dtype=np.uint8)
+
+        self._pc_timer = None
+        self._last_point_cloud = None
+        self._pc_data_lock = threading.Lock()
+        self._zed_last_pub_ns: int = 0
+        self._zed_pub_interval_max_ms: float = 0.0
+        self._zed_stutter_count: int = 0
+        self._perf.add_value('zed_interval_max', lambda: f'{self._zed_pub_interval_max_ms:.1f}ms')
+        self._perf.add_value('zed_stutter_cnt', lambda: str(self._zed_stutter_count))
+
         # ZED başlat + capture thread + publish thread (FIX SORUN-1: ayri thread'ler)
         self.camera = None
         self._zed_thread = None
@@ -397,40 +427,6 @@ class CameraNode(Node):
         self._cam_zed_fps_prev = 0
         self._cam_rs_fps_prev  = 0
 
-        # FIX ADIM-E: ZED 640×360 → 320×180 (691KB → 173KB)
-        # _zed_publish_loop resize+serialize toplamı 56-110ms → 33ms budget aşıyordu.
-        # 4x küçük buffer: zed_cb 56-110ms → ~15ms hedefi, gui_zed 3fps → 25fps+.
-        self._zed_msg = Image()
-        self._zed_msg.encoding = 'rgb8'
-        self._zed_msg.is_bigendian = False
-        self._zed_msg.height = 180
-        self._zed_msg.width  = 320
-        self._zed_msg.step   = 320 * 3
-        self._zed_buf = bytearray(320 * 180 * 3)
-        self._zed_msg.data = self._zed_buf
-        # Pre-allocated numpy view: np.frombuffer her frame'de oluşturulmuyor
-        self._zed_np_view = np.frombuffer(self._zed_buf, dtype=np.uint8)
-        # FIX ADIM-B: RealSense 640×480 → 320×240 (921,600 → 230,400 bytes)
-        # DDS serialize baskısı 4x azalır: rs_cb 70ms → ~15ms hedefi.
-        self._rs_msg = Image()
-        self._rs_msg.encoding = 'rgb8'
-        self._rs_msg.is_bigendian = False
-        self._rs_msg.height = 240
-        self._rs_msg.width  = 320
-        self._rs_msg.step   = 320 * 3
-        self._rs_buf = bytearray(320 * 240 * 3)
-        self._rs_msg.data = self._rs_buf
-        self._rs_np_view = np.frombuffer(self._rs_buf, dtype=np.uint8)
-        # DEPTH_MODE.NONE: PC devre dışı — timer oluşturulmuyor
-        self._pc_timer = None
-        self._last_point_cloud = None
-        self._pc_data_lock = threading.Lock()
-        # ZED publish interval jitter ölçümü
-        self._zed_last_pub_ns: int = 0
-        self._zed_pub_interval_max_ms: float = 0.0
-        self._zed_stutter_count: int = 0
-        self._perf.add_value('zed_interval_max', lambda: f'{self._zed_pub_interval_max_ms:.1f}ms')
-        self._perf.add_value('zed_stutter_cnt', lambda: str(self._zed_stutter_count))
 
     def _zed_capture_loop(self):
         """ZED capture loop — SADECE grab() + LatestFrameHolder.put() + event.set() yapar.

@@ -183,7 +183,9 @@ class LidarNode(Node):
                             self._tarama = []
                         self._tarama.append((float(aci), float(mesafe)))
         except Exception as e:
-            self.get_logger().error(f'Lidar okuma hatası: {e}')
+            # Kapanışta serial fd kapanınca 'Bad file descriptor' normaldir — spam'i engelle.
+            if self._running and rclpy.ok():
+                self.get_logger().error(f'Lidar okuma hatası: {e}')
             try:
                 self.lidar.stop()
                 self.lidar.stop_motor()

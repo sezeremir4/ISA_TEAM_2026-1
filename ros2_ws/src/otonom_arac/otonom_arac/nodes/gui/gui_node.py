@@ -727,24 +727,22 @@ class MainWindow(QWidget):
 
 
 def main(args=None):
-    print('[GUI] main() başladı', flush=True)
     gc.freeze()
     gc.set_threshold(1000, 15, 15)
 
     try:
         rclpy.init(args=args)
-        print('[GUI] rclpy.init() tamam', flush=True)
         ros_node = GuiNode()
-        print('[GUI] GuiNode() tamam', flush=True)
 
         app = QApplication(sys.argv)
-        # TEŞHİS + ADAY DÜZELTME: app.exec_() kendiliğinden exit_code=0 ile dönüyordu.
-        # exit_code=0 → ya quit() çağrıldı ya da SON pencere kapandı (quitOnLastWindowClosed
-        # Qt'de varsayılan True). Pencere bir şey tarafından kapatılıyorsa tüm uygulama
-        # ölüyordu. Bunu False yaparak pencere kapansa bile process ayakta kalır;
-        # aşağıdaki closeEvent + aboutToQuit logları gerçek nedeni gösterir.
+        # DÜZELTME: app.exec_() kendiliğinden exit_code=0 ile dönüyordu (Qt'de
+        # quitOnLastWindowClosed varsayılan True → pencere bir nedenle kapatılınca tüm
+        # uygulama ölüyordu). False yaparak pencere kapansa bile process ayakta kalır.
         app.setQuitOnLastWindowClosed(False)
 
+        # GÜVENLİK AĞI: Normal çalışmada SESSİZ. Yalnızca pencere/uygulama beklenmedik
+        # şekilde kapanırsa devreye girip nedeni (yığın izi) basar. Sorun tekrarlarsa
+        # kör kalmamak için bırakıldı.
         def _on_about_to_quit():
             import traceback
             print('[GUI] !!! aboutToQuit TETİKLENDİ — bir yerden quit() çağrıldı. Yığın:',
@@ -752,30 +750,21 @@ def main(args=None):
             traceback.print_stack()
         app.aboutToQuit.connect(_on_about_to_quit)
 
-        print(f'[GUI] QApplication tamam | platform={app.platformName()} | '
-              f'quitOnLastWindowClosed={app.quitOnLastWindowClosed()}', flush=True)
         window = MainWindow(ros_node)
-        print('[GUI] MainWindow tamam', flush=True)
         window.show()
         app.processEvents()
-        print(f'[GUI] window.show() + processEvents() tamam | '
-              f'isVisible={window.isVisible()} | size={window.size().width()}x{window.size().height()}',
-              flush=True)
 
         spin_thread = threading.Thread(
             target=lambda: rclpy.spin(ros_node),
             daemon=True
         )
         spin_thread.start()
-        print('[GUI] spin_thread başlatıldı', flush=True)
 
         timer = QTimer()
         timer.timeout.connect(window.update_ui)
         timer.start(33)
 
-        print('[GUI] app.exec_() başlıyor...', flush=True)
         exit_code = app.exec_()
-        print(f'[GUI] app.exec_() döndü: exit_code={exit_code}', flush=True)
 
         ros_node.destroy_node()
         if ADVANCED_LIDAR and hasattr(ros_node, '_dbscan_stop'):

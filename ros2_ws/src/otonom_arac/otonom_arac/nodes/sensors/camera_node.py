@@ -575,7 +575,10 @@ class CameraNode(Node):
                 self._zed_last_pub_ns = capture_ns
                 self._perf.tick()
             except Exception as pub_err:
-                self.get_logger().error(f'ZED publish hatası: {pub_err}')
+                # Kapanışta context geçersizleşince publish hata verir; bu normaldir.
+                # Sadece sistem ayaktayken (rclpy.ok) gerçek hataları logla — spam engellenir.
+                if self._running and rclpy.ok():
+                    self.get_logger().error(f'ZED publish hatası: {pub_err}')
             finally:
                 self._zed_cb_timer.stop()
 
@@ -633,7 +636,10 @@ class CameraNode(Node):
 
                         self._perf.tick()
                     except Exception as pub_err:
-                        self.get_logger().error(f'RS inline publish hatası: {pub_err}')
+                        # Kapanışta context geçersizleşince publish hata verir; bu normaldir.
+                        # Sadece sistem ayaktayken gerçek hataları logla — spam engellenir.
+                        if self._running and rclpy.ok():
+                            self.get_logger().error(f'RS inline publish hatası: {pub_err}')
                     finally:
                         self._rs_cb_timer.stop()
                 else:

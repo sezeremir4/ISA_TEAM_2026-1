@@ -275,6 +275,24 @@ ros2 run rqt_image_view rqt_image_view /lane/bev_image
 
 ---
 
+## YAPILAN KOD DÜZELTMELERİ (2026-06-16)
+
+| # | Düzeltme | Dosya | Etki |
+|---|---|---|---|
+| D1 | `int(msg.data)` → `float(msg.data)` | control_node.py:162 | Küçük açı düzeltmeleri artık çalışıyor |
+| D2 | Lane angle 1s timeout eklendi | control_node.py:275 | Kamera kesilince araç duruyor |
+| D3 | `yeni_tab` engel kaçınma sonrası temizleniyor | control_node.py:352,357 | Sahte tabela tetiklenmesi yok |
+| D4 | Çıktı alpha 0.30 → 0.50 | lane_detection_node.py:192 | Gecikme 243ms → ~160ms |
+| D5 | Adaptive threshold alpha 0.15 → 0.25 | lane_detection_node.py:108 | Gölge geçişinde daha hızlı adaptasyon |
+| **D6** | **320×180 → 640×360 resize eklendi** | **lane_detection_node.py:369** | **BEV kalibrasyonu artık doğru çalışıyor — KRİTİK** |
+
+### D6 Neden Kritik?
+Kamera 320×180 yayınlıyor, BEV kalibrasyonu 640×360 için yapılmıştı.
+4 köşe noktasından 3'ü frame dışındaydı → BEV tamamen bozuktu → şerit hiç algılanamıyordu.
+Bu, "araç düz gidiyor" gözleminin büyük ihtimalle ANA NEDENİDİR.
+
+---
+
 ## BÖLÜM 5: Test Senaryoları
 
 ### [ ] Senaryo 0 — Statik Kalibrasyon Testi (BAŞLAMADAN ÖNCE ZORUNLU)

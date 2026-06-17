@@ -55,6 +55,7 @@ class PerspectiveTransformer:
     def __init__(self, src=None, bev_w=640, bev_h=480, margin=100, frame_w=640, frame_h=360):
         self.bev_w  = bev_w #Todo: Kuş bakışı görüntüsünün genişliği
         self.bev_h  = bev_h #Todo: Kuş bakışı görüntünün yüksekliği
+        self.margin = margin  # BEV kenar boşluğu — fallback formülünde kullanılır
         if src is not None:
             self.src = np.float32(src)
         else:
@@ -105,7 +106,7 @@ class WhiteLaneDetector:
         self.bt, self.cl, self.ch = brightness, cl, ch
         self._adaptive = True   # otomatik eşikleme aktif
         self._bt_smooth = float(brightness)  # smoothed brightness threshold
-        self._alpha = 0.15  # düzleştirme katsayısı (düşük = yavaş adapt)
+        self._alpha = 0.25  # düzleştirme katsayısı — 0.15'ten artırıldı (gölge geçişi daha hızlı)
 
     def detect(self, bev):
         hls = cv2.cvtColor(bev, cv2.COLOR_BGR2HLS)
@@ -189,7 +190,7 @@ class LaneDetection:
         self.wd  = WhiteLaneDetector()
         self.swf = SlidingWindowFitter()
         self._sk = self._sa = 0.0
-        self._a  = 0.30
+        self._a  = 0.50
         self.lane_position = 0
 
     def process(self, frame, w, h):
@@ -261,9 +262,14 @@ class LaneDetection:
             lx = np.polyval(lf,y); rx = np.polyval(rf,y)
             raw_k = (lx+rx)/2 - bw/2
         elif lf is not None:
-            raw_k = np.polyval(lf,y) - bw*0.25
+            # Yalnızca sol şerit: merkez = sol_x + şerit_genişliği/2
+            # Şerit genişliği BEV'de (bw - 2*margin) = 440px → yarısı 220px
+            # raw_k = sol_x + 220 - bw/2 = sol_x - margin
+            raw_k = np.polyval(lf, y) - self.tf.margin
         elif rf is not None:
-            raw_k = np.polyval(rf,y) - bw*0.75
+            # Yalnızca sağ şerit: merkez = sağ_x - şerit_genişliği/2
+            # raw_k = sağ_x - 220 - bw/2 = sağ_x - (bw - margin)
+            raw_k = np.polyval(rf, y) - (self.tf.bev_w - self.tf.margin)
         else:
             raw_k = self._sk
         raw_a = math.atan(raw_k/bh)*180/math.pi if bh else 0.0
@@ -321,7 +327,7 @@ def _ros_node_class():
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
                 self.p_bev   = self.create_publisher(Image,'/lane/bev_image',_IMAGE_QOS)
-                # camera_node 640×360 publish ediyor — LaneDetection bunu bilmeli
+                # BEV kalibrasyonu 640×360 için — _process içinde resize yapılıyor
                 self.det     = LaneDetection(fw=640, fh=360)
                 # Busy guard: işlem devam ederken gelen yeni frame'ler drop edilir (birikme olmaz)
                 self._busy = False
@@ -368,6 +374,12 @@ def _ros_node_class():
                     fr  = _imgmsg_to_numpy(msg)
                     bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
                     h,w = bgr.shape[:2]
+                    # BEV kalibrasyonu 640×360 için yapıldı; kamera 320×180 yayınlıyor.
+                    # Kalibrasyon noktaları 320×180 frame dışına taşar → BEV tamamen bozuk.
+                    # Çözüm: işlemeden önce 640×360'a yeniden boyutlandır.
+                    if w != 640 or h != 360:
+                        bgr = cv2.resize(bgr, (640, 360), interpolation=cv2.INTER_LINEAR)
+                        w, h = 640, 360
                     res,bev,_ = self.det.process(bgr,w,h)
                     # TERMINAL: frame zamanı güncelle + fps say
                     _now = _time.time()

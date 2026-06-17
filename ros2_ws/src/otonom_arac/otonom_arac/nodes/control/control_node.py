@@ -19,9 +19,12 @@ class ControlNode(Node):
 
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
+        # Temel sürüş hızı: sahada --ros-args -p base_speed:=30 ile değiştirilebilir
+        self.declare_parameter('base_speed', 50)
 
         arduino_port = self.get_parameter('arduino_port').value
         arduino_baudrate = self.get_parameter('arduino_baudrate').value
+        self.base_speed = int(self.get_parameter('base_speed').value)
 
         self.lane_angle_sub = self.create_subscription(
             Float32, '/lane/angle', self.lane_angle_callback, 10)
@@ -258,6 +261,17 @@ class ControlNode(Node):
             except Exception as e:
                 self.get_logger().warning(f'Arduino yazma hatası: {e}')
 
+    def _corrected_angle(self):
+        """Mevcut açıya mekanik direksiyon biasını uygular. None dönebilir."""
+        if self.current_angle is None:
+            return None
+        angle = self.current_angle
+        if angle < 0:
+            angle -= 4
+        elif angle > 0:
+            angle += 3
+        return angle
+
     def gecis(self, yeni_state):
         """State gecisi - sayaci sifirla ve GUI'ye yayinla"""
         self.get_logger().info(f'State: {self.state} -> {yeni_state}')
@@ -323,12 +337,7 @@ class ControlNode(Node):
                     self.send_control_command(correction, ileri_geri=40, vites=0)
                     self.get_logger().debug(f'Tünel modu: offset={self.tunnel_offset:.0f}mm, düzeltme={correction}')
                 elif self.current_angle is not None:
-                    angle = self.current_angle
-                    if angle < 0:
-                        angle -= 4
-                    elif angle > 0:
-                        angle += 3
-                    self.send_control_command(angle, ileri_geri=50, vites=0)
+                    self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
                 else:
                     self.get_logger().debug('Aci verisi yok, bekliyorum')
             return  # FIX BUG-1: explicit return, elif chain'e düşmemek için
@@ -376,7 +385,7 @@ class ControlNode(Node):
                 self.gecis('durak_sag')
             else:
                 if self.current_angle is not None:
-                    self.send_control_command(self.current_angle, ileri_geri=50, vites=0)
+                    self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
                 # Log azaltma: Sadece önemli değişimlerde log, sonunda özet
                 if abs(self.durakPixel - self._last_logged_durak_pixel) > 100:  # 100 piksel fark varsa log
                     self.get_logger().info(f'Durak bekleniyor: {self.durakPixel}')
@@ -390,7 +399,7 @@ class ControlNode(Node):
 
         elif self.state == 'durak_serit':
             if self.current_angle is not None:
-                self.send_control_command(self.current_angle, ileri_geri=50, vites=0)
+                self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
             if self.state_counter >= 40:   
                 self.gecis('durak_dur')
 
@@ -420,7 +429,7 @@ class ControlNode(Node):
 
         elif self.state == 'girilmez_serit':
             if self.current_angle is not None:
-                self.send_control_command(self.current_angle, ileri_geri=50, vites=0)
+                self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
             if self.state_counter >= 40:   
                 self.yeni_tab = None
                 self.tabela_gecmisi.clear()
@@ -433,7 +442,7 @@ class ControlNode(Node):
 
         elif self.state == 'sag_serit':
             if self.current_angle is not None:
-                self.send_control_command(self.current_angle, ileri_geri=50, vites=0)
+                self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
             if self.state_counter >= 40:   
                 self.yeni_tab = None
                 self.tabela_gecmisi.clear()
@@ -482,7 +491,7 @@ class ControlNode(Node):
         elif self.state == 'park_cikis_ileri':
             self.get_logger().info('PARK: park_cikis_ileri') if self.state_counter == 1 else None
             if self.current_angle is not None:
-                self.send_control_command(self.current_angle, ileri_geri=50, vites=0)
+                self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
             if self.state_counter >= 30:
                 self.yeni_tab = None
                 self.tabela_gecmisi.clear()

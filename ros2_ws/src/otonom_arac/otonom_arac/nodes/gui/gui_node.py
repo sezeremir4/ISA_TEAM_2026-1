@@ -716,42 +716,53 @@ class MainWindow(QWidget):
 
 
 def main(args=None):
+    print('[GUI] main() başladı', flush=True)
     gc.freeze()
     gc.set_threshold(1000, 15, 15)
 
-    rclpy.init(args=args)
-    ros_node = GuiNode()
+    try:
+        rclpy.init(args=args)
+        print('[GUI] rclpy.init() tamam', flush=True)
+        ros_node = GuiNode()
+        print('[GUI] GuiNode() tamam', flush=True)
 
-    # Qt önce başlat — kamera mesaj flood'u (150fps) GIL'i meşgul etmeden önce
-    # pencere görünsün. Eski sırada spin_thread önce başlıyordu, ZED+RS callback'leri
-    # GIL'i sürekli meşgul ediyordu ve Qt main thread window.show()'a ulaşamıyordu.
-    app = QApplication(sys.argv)
-    window = MainWindow(ros_node)
-    window.show()
-    app.processEvents()  # İlk render tamamlansın, pencere fiziksel olarak görünsün
+        app = QApplication(sys.argv)
+        print(f'[GUI] QApplication tamam | platform={app.platformName()}', flush=True)
+        window = MainWindow(ros_node)
+        print('[GUI] MainWindow tamam', flush=True)
+        window.show()
+        app.processEvents()
+        print('[GUI] window.show() + processEvents() tamam', flush=True)
 
-    # Pencere görüntülendikten SONRA spin thread başlat
-    spin_thread = threading.Thread(
-        target=lambda: rclpy.spin(ros_node),
-        daemon=True  # daemon=True: Qt kapanınca spin thread de kapansın
-    )
-    spin_thread.start()
+        spin_thread = threading.Thread(
+            target=lambda: rclpy.spin(ros_node),
+            daemon=True
+        )
+        spin_thread.start()
+        print('[GUI] spin_thread başlatıldı', flush=True)
 
-    timer = QTimer()
-    timer.timeout.connect(window.update_ui)
-    timer.start(33)  # ~30 FPS UI refresh
+        timer = QTimer()
+        timer.timeout.connect(window.update_ui)
+        timer.start(33)
 
-    exit_code = app.exec_()
+        print('[GUI] app.exec_() başlıyor...', flush=True)
+        exit_code = app.exec_()
+        print(f'[GUI] app.exec_() döndü: exit_code={exit_code}', flush=True)
 
-    ros_node.destroy_node()
-    # Kalıcı DBSCAN worker thread'i düzgün durdur
-    if ADVANCED_LIDAR and hasattr(ros_node, '_dbscan_stop'):
-        ros_node._dbscan_stop.set()
-        ros_node._dbscan_event.set()  # wait()'ten çıksın
-        ros_node._dbscan_thread.join(timeout=2.0)
-    rclpy.shutdown()
-    spin_thread.join(timeout=2.0)
-    sys.exit(exit_code)
+        ros_node.destroy_node()
+        if ADVANCED_LIDAR and hasattr(ros_node, '_dbscan_stop'):
+            ros_node._dbscan_stop.set()
+            ros_node._dbscan_event.set()
+            ros_node._dbscan_thread.join(timeout=2.0)
+        rclpy.shutdown()
+        spin_thread.join(timeout=2.0)
+        sys.exit(exit_code)
+
+    except Exception as e:
+        import traceback
+        print(f'[GUI] HATA: {e}', flush=True)
+        traceback.print_exc()
+        sys.exit(1)
 
 if __name__ == '__main__':
     main()

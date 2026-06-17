@@ -229,7 +229,7 @@ class ControlNode(Node):
         if len(ranges) == 0:
             return
         front_indices = list(range(len(ranges) // 2 - 15, len(ranges) // 2 + 15))
-        front_ranges = [ranges[i] for i in front_indices if i < len(ranges)]
+        front_ranges = [ranges[i] for i in front_indices if 0 <= i < len(ranges)]
         min_distance = min([r for r in front_ranges if r > 0.0], default=10.0)
         if min_distance < 0.3:
             self.engel_durumu = 2

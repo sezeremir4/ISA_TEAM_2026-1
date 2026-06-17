@@ -473,23 +473,6 @@ class CameraNode(Node):
                     self._zed_pub_event.set()
                     _eset_ms = (time.monotonic() - _t2) * 1000.0
 
-                    # PROBE: SUMMARY her 30 frame'de bir
-                    _probe_zed_grab_sum += _grab_ms
-                    _probe_zed_put_sum  += _put_ms
-                    _probe_zed_eset_sum += _eset_ms
-                    _probe_zed_cap_count += 1
-                    if _probe_zed_cap_count % 30 == 0:
-                        _n = 30
-                        print(
-                            f'[SUMMARY] ZED_cap_fps≈{_n / (_probe_zed_grab_sum / 1000.0):.1f} '
-                            f'| ZED_drop={self._zed_holder.dropped()} '
-                            f'| grab_avg={_probe_zed_grab_sum/_n:.2f}ms '
-                            f'| put_avg={_probe_zed_put_sum/_n:.3f}ms',
-                            flush=True
-                        )
-                        _probe_zed_grab_sum = 0.0
-                        _probe_zed_put_sum  = 0.0
-                        _probe_zed_eset_sum = 0.0
             except Exception as cap_err:
                 self.get_logger().error(
                     f'ZED capture hata: {cap_err}', throttle_duration_sec=2.0)
@@ -578,32 +561,6 @@ class CameraNode(Node):
                 _total_ms = (time.monotonic() - _t_total) * 1000.0
                 self._zed_pub_latency_ms = (time.monotonic_ns() - start_pub_ns) / 1e6
 
-                # PROBE: SUMMARY her 30 frame'de bir
-                _probe_wait_sum   += _wait_ms
-                _probe_cvt_sum    += _cvt_ms
-                _probe_resize_sum += _resize_ms
-                _probe_copyto_sum += _copyto_ms
-                _probe_pub_sum    += _pub_ms
-                _probe_total_sum  += _total_ms
-                _probe_pub_count  += 1
-                if _probe_pub_count % 30 == 0:
-                    _n = 30
-                    print(
-                        f'[SUMMARY] ZED_pub_fps≈{1000.0*_n/_probe_total_sum:.1f} '
-                        f'| wait_avg={_probe_wait_sum/_n:.2f}ms '
-                        f'| cvt_avg={_probe_cvt_sum/_n:.2f}ms '
-                        f'| resize_avg={_probe_resize_sum/_n:.2f}ms '
-                        f'| copyto_avg={_probe_copyto_sum/_n:.3f}ms '
-                        f'| pub_avg={_probe_pub_sum/_n:.2f}ms '
-                        f'| total_avg={_probe_total_sum/_n:.2f}ms',
-                        flush=True
-                    )
-                    _probe_wait_sum   = 0.0
-                    _probe_cvt_sum    = 0.0
-                    _probe_resize_sum = 0.0
-                    _probe_copyto_sum = 0.0
-                    _probe_pub_sum    = 0.0
-                    _probe_total_sum  = 0.0
 
                 # Publish interval jitter ölçümü
                 if self._zed_last_pub_ns > 0:
@@ -673,27 +630,6 @@ class CameraNode(Node):
                         _total_ms = (time.monotonic() - _t_total) * 1000.0
                         self._rs_pub_latency_ms = (time.monotonic_ns() - start_pub_ns) / 1e6
 
-                        # PROBE: SUMMARY her 30 frame'de bir
-                        _probe_rs_getf_sum   += _getf_ms
-                        _probe_rs_copyto_sum += _copyto_ms
-                        _probe_rs_pub_sum    += _pub_ms
-                        _probe_rs_total_sum  += _total_ms
-                        _probe_rs_count      += 1
-                        if _probe_rs_count % 30 == 0:
-                            _n = 30
-                            print(
-                                f'[SUMMARY] RS_fps≈{1000.0*_n/_probe_rs_getf_sum:.1f} '
-                                f'| RS_drop={self._rs_holder.dropped()} '
-                                f'| getframe_avg={_probe_rs_getf_sum/_n:.2f}ms '
-                                f'| copyto_avg={_probe_rs_copyto_sum/_n:.3f}ms '
-                                f'| pub_avg={_probe_rs_pub_sum/_n:.2f}ms '
-                                f'| total_avg={_probe_rs_total_sum/_n:.2f}ms',
-                                flush=True
-                            )
-                            _probe_rs_getf_sum   = 0.0
-                            _probe_rs_copyto_sum = 0.0
-                            _probe_rs_pub_sum    = 0.0
-                            _probe_rs_total_sum  = 0.0
 
                         self._perf.tick()
                     except Exception as pub_err:

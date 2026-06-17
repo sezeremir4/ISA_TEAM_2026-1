@@ -175,13 +175,14 @@ if ROS2_AVAILABLE:
             command = f"{ch1},{ileri},{vites},{ch10},{pc_aci_f}\n"
             self._send_raw(command)
 
-            # Periyodik terminal çıktısı (~1s)
+            # Periyodik terminal çıktısı (~0.5s — her 25 çevrimde bir)
             self._cmd_count += 1
-            if self._cmd_count >= SEND_RATE_HZ:
+            if self._cmd_count >= (SEND_RATE_HZ // 2):
                 mod_str = 'MANUEL' if self.manual_mode else 'OTONOM'
                 print(
-                    f'[TEENSY] CH1={ch1} CH3={ileri} CH7={vites} '
-                    f'CH10={ch10} PC_ACI={pc_aci_f} mod={mod_str}',
+                    f'[TEENSY] mod={mod_str} | CH1(direksiyon)={ch1} | '
+                    f'CH3(hız)={ileri} | CH7(vites)={vites} | '
+                    f'CH10(otonom)={ch10} | PC_ACI(hedef_aci)={pc_aci_f}',
                     flush=True)
                 self._cmd_count = 0
 

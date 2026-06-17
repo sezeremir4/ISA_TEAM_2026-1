@@ -722,15 +722,20 @@ def main(args=None):
     rclpy.init(args=args)
     ros_node = GuiNode()
 
-    spin_thread = threading.Thread(
-        target=lambda: rclpy.spin(ros_node),
-        daemon=False
-    )
-    spin_thread.start()
-
+    # Qt önce başlat — kamera mesaj flood'u (150fps) GIL'i meşgul etmeden önce
+    # pencere görünsün. Eski sırada spin_thread önce başlıyordu, ZED+RS callback'leri
+    # GIL'i sürekli meşgul ediyordu ve Qt main thread window.show()'a ulaşamıyordu.
     app = QApplication(sys.argv)
     window = MainWindow(ros_node)
     window.show()
+    app.processEvents()  # İlk render tamamlansın, pencere fiziksel olarak görünsün
+
+    # Pencere görüntülendikten SONRA spin thread başlat
+    spin_thread = threading.Thread(
+        target=lambda: rclpy.spin(ros_node),
+        daemon=True  # daemon=True: Qt kapanınca spin thread de kapansın
+    )
+    spin_thread.start()
 
     timer = QTimer()
     timer.timeout.connect(window.update_ui)

@@ -110,15 +110,19 @@ if ROS2_AVAILABLE:
             except Exception as e:
                 self.get_logger().warning(f'Joystick okuma hatası: {e}')
 
-    def destroy_node(self):
-        """Node kapanırken serial portu kapat — sonraki launch'ta 'port busy' hatası önlenir."""
-        try:
-            if hasattr(self, 'arduino') and self.arduino and self.arduino.is_open:
-                self.arduino.close()
-                self.get_logger().info('Kumanda portu kapatıldı')
-        except Exception:
-            pass
-        super().destroy_node()
+        def destroy_node(self):
+            """Node kapanırken serial portu kapat — sonraki launch'ta 'port busy' hatası önlenir.
+
+            NOT: Bu metot ÖNCEDEN yanlış girinti (4 boşluk) ile sınıfın DIŞINDA tanımlanmıştı;
+            bu yüzden hiç çağrılmıyor, port asla kapanmıyordu. Artık sınıf içinde (8 boşluk).
+            """
+            try:
+                if hasattr(self, 'arduino') and self.arduino and self.arduino.is_open:
+                    self.arduino.close()
+                    self.get_logger().info('Kumanda portu kapatıldı')
+            except Exception:
+                pass
+            super().destroy_node()
 
 
     def main(args=None):

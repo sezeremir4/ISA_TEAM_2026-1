@@ -524,12 +524,23 @@ class MainWindow(QWidget):
 
         self.btn_info.clicked.connect(self._open_info)
         self.btn_console.clicked.connect(self._open_console)
-        self.btn_exit.clicked.connect(self.close)
+        # quitOnLastWindowClosed=False olduğu için Exit artık pencereyi kapatmak yerine
+        # tüm uygulamayı açıkça kapatmalı.
+        self.btn_exit.clicked.connect(QApplication.instance().quit)
 
         main_layout = QVBoxLayout()
         main_layout.addLayout(grid)
         main_layout.addLayout(btn_layout)
         self.setLayout(main_layout)
+
+    def closeEvent(self, event):
+        # TEŞHİS: Pencere bir şey tarafından kapatılıyorsa burada yığın izi basılır.
+        # app.exec_()'in kendiliğinden dönmesinin nedeni pencere kapanması mı, onu gösterir.
+        import traceback
+        print('[GUI] !!! MainWindow.closeEvent TETİKLENDİ — pencere kapatılıyor. Yığın:',
+              flush=True)
+        traceback.print_stack()
+        super().closeEvent(event)
 
     def _open_window(self, attr, cls, *args):
         win = getattr(self, attr)
@@ -727,12 +738,29 @@ def main(args=None):
         print('[GUI] GuiNode() tamam', flush=True)
 
         app = QApplication(sys.argv)
-        print(f'[GUI] QApplication tamam | platform={app.platformName()}', flush=True)
+        # TEŞHİS + ADAY DÜZELTME: app.exec_() kendiliğinden exit_code=0 ile dönüyordu.
+        # exit_code=0 → ya quit() çağrıldı ya da SON pencere kapandı (quitOnLastWindowClosed
+        # Qt'de varsayılan True). Pencere bir şey tarafından kapatılıyorsa tüm uygulama
+        # ölüyordu. Bunu False yaparak pencere kapansa bile process ayakta kalır;
+        # aşağıdaki closeEvent + aboutToQuit logları gerçek nedeni gösterir.
+        app.setQuitOnLastWindowClosed(False)
+
+        def _on_about_to_quit():
+            import traceback
+            print('[GUI] !!! aboutToQuit TETİKLENDİ — bir yerden quit() çağrıldı. Yığın:',
+                  flush=True)
+            traceback.print_stack()
+        app.aboutToQuit.connect(_on_about_to_quit)
+
+        print(f'[GUI] QApplication tamam | platform={app.platformName()} | '
+              f'quitOnLastWindowClosed={app.quitOnLastWindowClosed()}', flush=True)
         window = MainWindow(ros_node)
         print('[GUI] MainWindow tamam', flush=True)
         window.show()
         app.processEvents()
-        print('[GUI] window.show() + processEvents() tamam', flush=True)
+        print(f'[GUI] window.show() + processEvents() tamam | '
+              f'isVisible={window.isVisible()} | size={window.size().width()}x{window.size().height()}',
+              flush=True)
 
         spin_thread = threading.Thread(
             target=lambda: rclpy.spin(ros_node),

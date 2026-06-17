@@ -40,7 +40,11 @@ if ROS2_AVAILABLE:
             teensy_baudrate = self.get_parameter('teensy_baudrate').value
 
             try:
-                self.teensy = serial.Serial(teensy_port, teensy_baudrate, timeout=0.015)
+                # write_timeout=0.2: Kapanışta (Ctrl+C) Teensy buffer'ı dolu olsa bile
+                # write() sonsuza kadar bloklamasın — aksi halde destroy_node 5sn takılıp
+                # launch'ın SIGTERM ile zorla öldürmesine yol açıyordu.
+                self.teensy = serial.Serial(teensy_port, teensy_baudrate,
+                                            timeout=0.015, write_timeout=0.2)
                 self.get_logger().info(f'Teensy bağlandı: {teensy_port} @ {teensy_baudrate}')
                 print(f'[TEENSY] Bağlandı: {teensy_port} @ {teensy_baudrate} baud | {SEND_RATE_HZ}Hz',
                       flush=True)

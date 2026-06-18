@@ -117,7 +117,7 @@ class LidarNode(Node):
     def __init__(self):
         super().__init__('lidar_node')
 
-        self.declare_parameter('lidar_port', '/dev/ttyUSB1')
+        self.declare_parameter('lidar_port', '/dev/rplidar')
         self.declare_parameter('lidar_baudrate', 115200)
 
         lidar_port     = self.get_parameter('lidar_port').value

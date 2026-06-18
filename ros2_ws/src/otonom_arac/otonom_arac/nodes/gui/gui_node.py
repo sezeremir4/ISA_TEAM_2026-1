@@ -727,6 +727,7 @@ class MainWindow(QWidget):
 
 
 def main(args=None):
+    import signal
     gc.freeze()
     gc.set_threshold(1000, 15, 15)
 
@@ -735,20 +736,7 @@ def main(args=None):
         ros_node = GuiNode()
 
         app = QApplication(sys.argv)
-        # DÜZELTME: app.exec_() kendiliğinden exit_code=0 ile dönüyordu (Qt'de
-        # quitOnLastWindowClosed varsayılan True → pencere bir nedenle kapatılınca tüm
-        # uygulama ölüyordu). False yaparak pencere kapansa bile process ayakta kalır.
         app.setQuitOnLastWindowClosed(False)
-
-        # GÜVENLİK AĞI: Normal çalışmada SESSİZ. Yalnızca pencere/uygulama beklenmedik
-        # şekilde kapanırsa devreye girip nedeni (yığın izi) basar. Sorun tekrarlarsa
-        # kör kalmamak için bırakıldı.
-        def _on_about_to_quit():
-            import traceback
-            print('[GUI] !!! aboutToQuit TETİKLENDİ — bir yerden quit() çağrıldı. Yığın:',
-                  flush=True)
-            traceback.print_stack()
-        app.aboutToQuit.connect(_on_about_to_quit)
 
         window = MainWindow(ros_node)
         window.show()
@@ -763,6 +751,19 @@ def main(args=None):
         timer = QTimer()
         timer.timeout.connect(window.update_ui)
         timer.start(33)
+
+        # SIGINT/SIGTERM → app.quit() çağrısı yaparak event loop'tan temiz çık.
+        # Qt kendi event loop'unda Python sinyal işleyicilerini çağırmaz;
+        # bu yüzden 200ms'de bir no-op timer ile Python'a kontrol verilir.
+        def _graceful_shutdown(sig=None, frame=None):
+            app.quit()
+
+        signal.signal(signal.SIGINT,  _graceful_shutdown)
+        signal.signal(signal.SIGTERM, _graceful_shutdown)
+
+        _sig_timer = QTimer()
+        _sig_timer.start(200)
+        _sig_timer.timeout.connect(lambda: None)
 
         exit_code = app.exec_()
 

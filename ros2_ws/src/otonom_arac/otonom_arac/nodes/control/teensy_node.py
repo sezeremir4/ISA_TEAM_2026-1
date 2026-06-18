@@ -34,7 +34,7 @@ if ROS2_AVAILABLE:
         def __init__(self):
             super().__init__('teensy_node')
 
-            self.declare_parameter('teensy_port',     '/dev/ttyACM0')
+            self.declare_parameter('teensy_port',     '/dev/teensy_ana')
             self.declare_parameter('teensy_baudrate', 9600)
             teensy_port     = self.get_parameter('teensy_port').value
             teensy_baudrate = self.get_parameter('teensy_baudrate').value

@@ -214,6 +214,10 @@ if ROS2_AVAILABLE:
         def _send_raw(self, command: str):
             """Verilen komutu Teensy'ye gönder. Loglama değişince bildir."""
             try:
+                # Önceki çevrimden kalan takılı veriyi temizle — Teensy loop'u yavaş
+                # çalışırken USB OUT endpoint NAK yapar ve kernel buffer birikerek
+                # write_timeout'u tetikler. Temizleyip taze komut göndermek daha güvenli.
+                self.teensy.reset_output_buffer()
                 self.teensy.write(command.encode())
                 stripped = command.strip()
                 if stripped != self._last_command:

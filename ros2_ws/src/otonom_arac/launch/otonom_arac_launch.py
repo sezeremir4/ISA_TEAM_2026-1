@@ -52,6 +52,7 @@ def generate_launch_description():
             executable='encoder_node',
             name='encoder_node',
             output='log',
+            parameters=[{'port': '/dev/encoder_arduino'}],
         ),
         
         #Todo:Joystick Node — yüksek frekanslı, log dosyasına

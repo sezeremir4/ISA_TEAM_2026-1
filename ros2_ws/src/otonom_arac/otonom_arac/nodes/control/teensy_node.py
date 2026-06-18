@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import time
+import threading
 try:
     import rclpy
     from rclpy.node import Node
@@ -95,6 +96,14 @@ if ROS2_AVAILABLE:
             self.timer    = self.create_timer(1.0 / SEND_RATE_HZ, self.send_to_teensy)
             self._cmd_count = 0
 
+            # --- Sürekli drain thread ---
+            # ANA Teensy çıktısını (0,10 vb.) sürekli boşaltır; yoksa PC receive buffer
+            # dolup USB flow control devreye girer → Teensy loop yavaşlar → dataAl() çağrılmaz
+            # → Teensy receive buffer dolar → write timeout.
+            self._running = True
+            self._drain_thread = threading.Thread(target=self._drain_reader, daemon=True)
+            self._drain_thread.start()
+
             self.get_logger().info(f'Teensy node başlatıldı - {SEND_RATE_HZ}Hz')
 
         # --- Joystick callback'leri ---
@@ -141,18 +150,22 @@ if ROS2_AVAILABLE:
             self._touch_msg_time()
             self.control_vites = msg.data
 
+        def _drain_reader(self):
+            """PC receive buffer'ını sürekli boşalt (~500Hz). Daemon thread."""
+            while self._running:
+                try:
+                    if self.teensy and self.teensy.is_open:
+                        n = self.teensy.in_waiting
+                        if n > 0:
+                            self.teensy.read(n)
+                except Exception:
+                    pass
+                time.sleep(0.002)
+
         # --- Ana gönderim döngüsü ---
         def send_to_teensy(self):
             if not self.teensy:
                 return
-
-            # Teensy sürekli veri gönderiyor; okunmazsa PC tamponu dolup USB flow control
-            # devreye girer ve yazma bloklanır. Gelen veriyi her çevrimde boşalt.
-            try:
-                if self.teensy.in_waiting:
-                    self.teensy.read(self.teensy.in_waiting)
-            except Exception:
-                pass
 
             # --- ROS mesaj zaman aşımı kontrolü ---
             elapsed_ms = (time.time() - self._last_msg_time) * 1000
@@ -228,6 +241,7 @@ if ROS2_AVAILABLE:
 
         def destroy_node(self):
             """Node kapanırken Teensy'ye güvenli dur komutu gönder, sonra bağlantıyı kapat."""
+            self._running = False
             if self.teensy and self.teensy.is_open:
                 try:
                     for _ in range(3):

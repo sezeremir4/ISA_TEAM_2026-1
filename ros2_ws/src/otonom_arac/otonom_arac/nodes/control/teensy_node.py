@@ -200,9 +200,9 @@ if ROS2_AVAILABLE:
             command = f"{ch1},{ileri},{vites},{ch10},{pc_aci_f}\n"
             self._send_raw(command)
 
-            # Periyodik terminal çıktısı (~0.5s — her 25 çevrimde bir)
+            # Periyodik terminal çıktısı (~1s — her 50 çevrimde bir)
             self._cmd_count += 1
-            if self._cmd_count >= (SEND_RATE_HZ // 2):
+            if self._cmd_count >= SEND_RATE_HZ:
                 mod_str = 'MANUEL' if self.manual_mode else 'OTONOM'
                 print(
                     f'[TEENSY] mod={mod_str} | CH1(direksiyon)={ch1} | '

@@ -63,12 +63,12 @@ def generate_launch_description():
             output='log',
         ),
         
-        #Todo:Teensy Node — yüksek frekanslı, log dosyasına
         Node(
             package='otonom_arac',
             executable='teensy_node',
             name='teensy_node',
-            output='log',
+            output='screen',
+            emulate_tty=True,
         ),
 
         #Todo:GUI Node (Arayüz) — hata logları önemli, ekranda

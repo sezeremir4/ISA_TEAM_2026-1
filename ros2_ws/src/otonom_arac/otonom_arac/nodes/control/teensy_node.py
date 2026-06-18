@@ -222,11 +222,16 @@ if ROS2_AVAILABLE:
             """Node kapanırken Teensy'ye güvenli dur komutu gönder, sonra bağlantıyı kapat."""
             if self.teensy and self.teensy.is_open:
                 try:
-                    # Failsafe: direksiyon nötr, gas 0, manuel mod
-                    for _ in range(3):  # 3 kez gönder, kaybolmasın
+                    for _ in range(3):
                         self.teensy.write(FAILSAFE_COMMAND.encode())
                         time.sleep(0.02)
                     print('[TEENSY] Güvenli dur komutu gönderildi.', flush=True)
+                except Exception:
+                    pass
+                try:
+                    # Bekleyen veriyi temizle — aksi halde close() OS flush'ı bekleyip 5s bloklar
+                    self.teensy.reset_output_buffer()
+                    self.teensy.reset_input_buffer()
                 except Exception:
                     pass
                 self.teensy.close()

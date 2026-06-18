@@ -201,6 +201,19 @@ if ROS2_AVAILABLE:
                     self._same_command_count = 1
                 else:
                     self._same_command_count += 1
+            except serial.SerialTimeoutException:
+                # Teensy serial buffer dolu — stale veriyi temizle, spam'i bastır
+                try:
+                    self.teensy.reset_output_buffer()
+                except Exception:
+                    pass
+                now = time.time()
+                if not hasattr(self, '_last_timeout_log') or (now - self._last_timeout_log) > 10.0:
+                    self._last_timeout_log = now
+                    self.get_logger().warn(
+                        'Teensy yazma timeout — serial buffer dolu. '
+                        'Teensy firmware serial okumuyor olabilir.')
+                    print('[TEENSY] ⚠ Write timeout — Teensy serial okumuyor!', flush=True)
             except Exception as e:
                 self.get_logger().error(f'Teensy yazma hatası: {e}')
                 print(f'[TEENSY] ✗ YAZMA HATASI: {e}', flush=True)

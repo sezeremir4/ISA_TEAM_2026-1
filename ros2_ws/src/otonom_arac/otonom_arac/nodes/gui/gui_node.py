@@ -382,8 +382,8 @@ class GuiNode(Node):
                 label_to_name = self._cluster_tracker.update_clusters(points_np, labels)
                 with self._lidar_lock:
                     self.lidar_data = (points_np, labels, label_to_name)
-            except Exception:
-                pass  # worker thread çökmemeli — sessizce devam et
+            except Exception as _e:
+                print(f'[GUI] LiDAR DBSCAN worker hatası: {_e}', flush=True)
 
     @property
     def mode_str(self):

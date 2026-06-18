@@ -146,6 +146,14 @@ if ROS2_AVAILABLE:
             if not self.teensy:
                 return
 
+            # Teensy sürekli veri gönderiyor; okunmazsa PC tamponu dolup USB flow control
+            # devreye girer ve yazma bloklanır. Gelen veriyi her çevrimde boşalt.
+            try:
+                if self.teensy.in_waiting:
+                    self.teensy.read(self.teensy.in_waiting)
+            except Exception:
+                pass
+
             # --- ROS mesaj zaman aşımı kontrolü ---
             elapsed_ms = (time.time() - self._last_msg_time) * 1000
             if elapsed_ms > COMM_TIMEOUT_MS:

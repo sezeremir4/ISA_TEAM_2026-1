@@ -78,8 +78,11 @@ class PerspectiveTransformer:
         self.Minv = cv2.getPerspectiveTransform(self.dst, self.src)
 
     def warp(self, frame):
+        # INTER_LINEAR: BEV uzak alanda ~6× yatay esnetme oluyor; NEAREST blok/aliasing
+        # üretip ince şerit çizgisini bozuyordu. LINEAR ile şerit kenarı daha düzgün,
+        # Canny + eşikleme daha temiz çalışır. (detection'a giren görüntü buradan geçer)
         return cv2.warpPerspective(frame, self.M, (self.bev_w, self.bev_h),
-                                   flags=cv2.INTER_NEAREST)
+                                   flags=cv2.INTER_LINEAR)
 
     def unwarp(self, bev, out_w, out_h):
         return cv2.warpPerspective(bev, self.Minv, (out_w, out_h),
@@ -322,7 +325,9 @@ def _ros_node_class():
         class LaneDetectionNode(Node):
             def __init__(self):
                 super().__init__('lane_detection_node')
-                self.sub     = self.create_subscription(Image,'/zed/image_raw',self.cb,_IMAGE_QOS)
+                # ŞERİT: tam çözünürlük topic'i (640×360, camera_node INTER_AREA).
+                # Eskiden /zed/image_raw (320×180) alınıp büyütülüyordu → BEV uzak alan bulanıktı.
+                self.sub     = self.create_subscription(Image,'/zed/lane_raw',self.cb,_IMAGE_QOS)
                 self.p_angle = self.create_publisher(Float32,'/lane/angle',10)
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
@@ -345,7 +350,7 @@ def _ros_node_class():
                 self.get_logger().info('Serit algilama (BEV) basladi')
                 self.get_logger().info(f'SRC (640x360): {self.det.tf.src.tolist()}')
                 # TERMINAL: başlangıç logu + takip değişkenleri
-                print('[LANE] Başlatıldı | /zed/image_raw subscribe edildi', flush=True)
+                print('[LANE] Başlatıldı | /zed/lane_raw (640×360) subscribe edildi', flush=True)
                 import time as _time
                 self._lane_fps_count = 0
                 self._lane_last_status = _time.time()
@@ -374,9 +379,8 @@ def _ros_node_class():
                     fr  = _imgmsg_to_numpy(msg)
                     bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
                     h,w = bgr.shape[:2]
-                    # BEV kalibrasyonu 640×360 için yapıldı; kamera 320×180 yayınlıyor.
-                    # Kalibrasyon noktaları 320×180 frame dışına taşar → BEV tamamen bozuk.
-                    # Çözüm: işlemeden önce 640×360'a yeniden boyutlandır.
+                    # /zed/lane_raw zaten 640×360 (camera_node INTER_AREA) geliyor → resize no-op.
+                    # Bu blok yalnızca güvenlik fallback'i: yanlış boyutlu topic gelirse düzelt.
                     if w != 640 or h != 360:
                         bgr = cv2.resize(bgr, (640, 360), interpolation=cv2.INTER_LINEAR)
                         w, h = 640, 360

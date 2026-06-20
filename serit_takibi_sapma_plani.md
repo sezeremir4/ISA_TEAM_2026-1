@@ -181,11 +181,24 @@ olanı (YOLO `best.pt` henüz yok) sonraya, (3) levhaya/sensöre bağlı manevra
 
 ---
 
-## 5. KARAR NOKTALARI (senin onayın gereken)
+## 5. KARARLAR VE DURUM
 
-1. **Çözünürlük çözümü A mı B mi?**
-   - (A) Ayrı `/zed/lane_raw` 640×360 topic (GUI 320×180 kalır) — daha temiz, biraz daha kod.
-   - (B) `/zed/image_raw`'ı 640×360'a çıkar, GUI'de küçült — daha az kod, daha çok bant.
-2. **Önce hangi faz?** FAZ 0 (ölçüm) önerilir; ama "BEV bariz bulanık" diyorsan doğrudan
-   FAZ 1'e geçebiliriz.
-3. Bu plan onaylanırsa kodlamaya FAZ 1'den başlarım.
+- **Çözünürlük çözümü:** (A) Ayrı `/zed/lane_raw` 640×360 topic — GUI 320×180 kalır. ✔ SEÇİLDİ
+- **Başlangıç:** Doğrudan FAZ 1 (BEV bulanıklığı zaten gözlemlenmiş). ✔ SEÇİLDİ
+
+### FAZ 1 — UYGULANDI (2026-06-20)
+
+| Değişiklik | Dosya | Açıklama |
+|---|---|---|
+| `/zed/lane_raw` 640×360 INTER_AREA topic eklendi | `camera_node.py` | Algılamaya tam çözünürlük; GUI `/zed/image_raw` 320×180 kalır |
+| Şerit node'u `/zed/lane_raw`'a abone | `lane_detection_node.py:325` | Eski 320×180→640×360 upscale artık no-op (yalnız güvenlik fallback) |
+| BEV warp `INTER_NEAREST → INTER_LINEAR` | `lane_detection_node.py:82` | Uzak alanda blok/aliasing azalır, Canny+eşik temizlenir |
+
+> **TEST ÖNCESİ ZORUNLU:** `cd ~/ISA_TEAM_2026/ros2_ws && colcon build --symlink-install && source install/setup.bash`
+> (install space stale; rebuild yapılmadan değişiklikler etkin olmaz)
+
+**Test (FAZ 4):** `testplanı.md` Senaryo 0 → 1. GUI'de `/lane/bev_image` artık net olmalı,
+özellikle yamuğun üst (uzak) kısmı. Sapma azalmazsa → FAZ 2 (bayat polinom sıfırlama).
+
+### Sıradaki (onay bekleyen)
+- FAZ 2 — bayat polinom yaşlandırma + şerit-genişliği sağlamlık testi (sapma test sonrası hâlâ varsa)

@@ -200,5 +200,23 @@ olanı (YOLO `best.pt` henüz yok) sonraya, (3) levhaya/sensöre bağlı manevra
 **Test (FAZ 4):** `testplanı.md` Senaryo 0 → 1. GUI'de `/lane/bev_image` artık net olmalı,
 özellikle yamuğun üst (uzak) kısmı. Sapma azalmazsa → FAZ 2 (bayat polinom sıfırlama).
 
-### Sıradaki (onay bekleyen)
-- FAZ 2 — bayat polinom yaşlandırma + şerit-genişliği sağlamlık testi (sapma test sonrası hâlâ varsa)
+### FAZ 2 — UYGULANDI (2026-06-20)
+
+Dosya: `lane_detection_node.py` (`SlidingWindowFitter` + `LaneDetection._metrics` + node logu)
+
+| Değişiklik | Açıklama |
+|---|---|
+| **A — Kayıp sayacı + serbest bırakma** | Her şerit için ardışık kayıp sayacı. 1–`max_miss`(6) kare kayıp → eski polinomu köprüle; >6 kare → `lf_prev/rf_prev = None` (donmuş polinomla sürüklenme biter) |
+| **B — Şerit-genişliği/çapraz testi** | Yeni fit'lerde BEV altı sol-sağ mesafe `[200,620]` dışındaysa (çapraz/dar/aşırı geniş) kareyi reddet |
+| **C — Doğru tek-şerit fallback** | İki şerit geçerliyken ölçülen gerçek genişlik kaydedilir; tek şerit kalınca sabit 220px yerine bu kullanılır |
+| **D — Hızlı kurtarma** | Serbest bırakma sonrası şerit geri gelince ham fit'ten kurulur (eskiye yapışmaz) — (A)'nın doğal sonucu |
+| **E — Terminal log** | `SOL/SAĞ şerit kayboldu (release)` / `geri geldi` geçiş logları |
+
+Mantık saf-Python simülasyonuyla doğrulandı (`/tmp/faz2_sim.py`): köprüleme, serbest
+bırakma, geri gelme, çapraz reddi — tüm senaryolar geçti.
+
+> `max_miss`, `width_min`, `width_max` `SlidingWindowFitter.__init__`'te parametre — sahada ayarlanabilir.
+
+### Sıradaki (FAZ 3 — kontrol tarafı, onay bekliyor)
+- Çift smoothing gecikmesini azalt (virajda geç tepki) + `+3/-4` bias'ı ölç/mekanik kalibre et.
+- **Önce FAZ 1+2 sahada test edilmeli;** sonuca göre FAZ 3 gerekip gerekmediği belli olur.

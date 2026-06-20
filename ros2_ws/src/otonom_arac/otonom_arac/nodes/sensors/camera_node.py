@@ -310,6 +310,11 @@ class CameraNode(Node):
         # ZED publisher'lar — BEST_EFFORT/depth=1: GUI her zaman en son frame'i alır
         self.zed_publisher        = self.create_publisher(Image,            '/zed/image_raw',       _IMAGE_QOS)
         self.zed_preview_publisher = self.create_publisher(Image,            '/zed/preview',         _IMAGE_QOS)
+        # ŞERİT ALGILAMA için tam çözünürlük topic'i (640×360, INTER_AREA).
+        # /zed/image_raw GUI önizlemesi için 320×180 kalır; şerit node'u bu topic'i kullanır.
+        # Neden ayrı topic: 320×180'i 640×360'a büyütmek kaybolan detayı geri getirmiyordu,
+        # BEV'in uzak alanı bulanıklaşıp şerit fit'i bozuluyordu (sapma sorunu).
+        self.zed_lane_publisher   = self.create_publisher(Image,            '/zed/lane_raw',        _IMAGE_QOS)
         # depth=1 BEST_EFFORT: subscriber hep son point cloud'u alır, eski mesajlar drop edilir
         _PC_QOS = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -362,6 +367,17 @@ class CameraNode(Node):
         self._zed_buf = bytearray(320 * 180 * 3)
         self._zed_msg.data = self._zed_buf
         self._zed_np_view = np.frombuffer(self._zed_buf, dtype=np.uint8)
+
+        # Şerit algılama (640×360) için ayrı pre-alloc buffer
+        self._lane_msg = Image()
+        self._lane_msg.encoding = 'rgb8'
+        self._lane_msg.is_bigendian = False
+        self._lane_msg.height = 360
+        self._lane_msg.width  = 640
+        self._lane_msg.step   = 640 * 3
+        self._lane_buf = bytearray(640 * 360 * 3)
+        self._lane_msg.data = self._lane_buf
+        self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
 
         self._rs_msg = Image()
         self._rs_msg.encoding = 'rgb8'
@@ -557,6 +573,23 @@ class CameraNode(Node):
                 _t0 = time.monotonic()
                 self.zed_publisher.publish(self._zed_msg)
                 _pub_ms = (time.monotonic() - _t0) * 1000.0
+
+                # ŞERİT ALGILAMA: tam çözünürlük 640×360 (INTER_AREA — küçültmede en kaliteli).
+                # VGA 672×376 → 640×360 hafif küçültme; detay korunur, BEV uzak alanı netleşir.
+                lane_img = cv2.resize(zed_rgb, (640, 360), interpolation=cv2.INTER_AREA)
+                needed_l = lane_img.nbytes
+                if len(self._lane_buf) != needed_l:
+                    self._lane_buf = bytearray(needed_l)
+                    self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
+                    self._lane_msg.height = lane_img.shape[0]
+                    self._lane_msg.width  = lane_img.shape[1]
+                    self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
+                np.copyto(self._lane_np_view, lane_img.ravel())
+                self._lane_msg.data = self._lane_buf
+                self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
+                self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000
+                self._lane_msg.header.frame_id = 'zed_camera_link'
+                self.zed_lane_publisher.publish(self._lane_msg)
 
                 _total_ms = (time.monotonic() - _t_total) * 1000.0
                 self._zed_pub_latency_ms = (time.monotonic_ns() - start_pub_ns) / 1e6

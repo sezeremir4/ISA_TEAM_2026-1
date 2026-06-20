@@ -78,8 +78,11 @@ class PerspectiveTransformer:
         self.Minv = cv2.getPerspectiveTransform(self.dst, self.src)
 
     def warp(self, frame):
+        # INTER_LINEAR: BEV uzak alanda ~6× yatay esnetme oluyor; NEAREST blok/aliasing
+        # üretip ince şerit çizgisini bozuyordu. LINEAR ile şerit kenarı daha düzgün,
+        # Canny + eşikleme daha temiz çalışır. (detection'a giren görüntü buradan geçer)
         return cv2.warpPerspective(frame, self.M, (self.bev_w, self.bev_h),
-                                   flags=cv2.INTER_NEAREST)
+                                   flags=cv2.INTER_LINEAR)
 
     def unwarp(self, bev, out_w, out_h):
         return cv2.warpPerspective(bev, self.Minv, (out_w, out_h),
@@ -132,9 +135,20 @@ class WhiteLaneDetector:
 #Todo: Sağ şerit mi sol şerit mi onu algılar
 
 class SlidingWindowFitter:
-    def __init__(self, n=9, margin=80, min_pix=40, alpha=0.25):
+    # FAZ 2: max_miss = ardışık kaç kare şerit bulunamazsa polinom serbest bırakılır
+    #        (None yapılır). Kısa boşlukları (kesik çizgi/gölge) köprüler, gerçekten
+    #        kaybolan şeridi bırakır → donmuş polinomla sürüklenme (sapma) önlenir.
+    #        width_min/max = sol-sağ şerit mesafesi mantık testi (BEV altı, ~440px nominal).
+    def __init__(self, n=9, margin=80, min_pix=40, alpha=0.25,
+                 max_miss=6, width_min=200, width_max=620):
         self.n, self.margin, self.min_pix, self.alpha = n, margin, min_pix, alpha
+        self.max_miss = max_miss
+        self.width_min, self.width_max = width_min, width_max
         self.lf_prev = self.rf_prev = None
+        # FAZ 2: ardışık kayıp sayaçları + son geçerli şerit genişliği
+        self._lf_miss = 0
+        self._rf_miss = 0
+        self._last_lane_width = None
 
     def _peaks(self, binary):
         h   = binary.shape[0]
@@ -165,19 +179,45 @@ class SlidingWindowFitter:
         dbg[ny[li],nx[li]]=[255,100,100]; dbg[ny[ri],nx[ri]]=[100,100,255]
 
         #Todo: Kıvrımlı şeritleri takip edebiliyoruz
-        lf = self._poly(ny[li],nx[li],self.lf_prev)
-        rf = self._poly(ny[ri],nx[ri],self.rf_prev)
-        if lf is not None: self.lf_prev = lf
-        elif self.lf_prev is not None: lf = self.lf_prev
-        if rf is not None: self.rf_prev = rf
-        elif self.rf_prev is not None: rf = self.rf_prev
+        # FAZ 2: önce SADECE bu karenin ham fitini al (smoothing aşağıda yapılır)
+        lf_new = self._poly_raw(ny[li], nx[li])
+        rf_new = self._poly_raw(ny[ri], nx[ri])
 
-        return lf, rf, dbg
+        # FAZ 2-B: şerit-genişliği / çapraz mantık testi (ikisi de yeni bulunduysa)
+        if lf_new is not None and rf_new is not None:
+            yb    = h - 1
+            width = float(np.polyval(rf_new, yb) - np.polyval(lf_new, yb))
+            if self.width_min <= width <= self.width_max:
+                self._last_lane_width = width   # son geçerli genişliği kaydet
+            else:
+                lf_new = rf_new = None          # çapraz/dar/aşırı geniş → güvenilmez, reddet
+
+        # FAZ 2-A: bul / köprüle / serbest bırak (SOL)
+        if lf_new is not None:
+            self.lf_prev = (self.alpha*lf_new + (1-self.alpha)*self.lf_prev
+                            if self.lf_prev is not None else lf_new)
+            self._lf_miss = 0
+        else:
+            self._lf_miss += 1
+            if self._lf_miss > self.max_miss:
+                self.lf_prev = None             # gerçekten kayboldu → bayat polinomu bırak
+
+        # FAZ 2-A: bul / köprüle / serbest bırak (SAĞ)
+        if rf_new is not None:
+            self.rf_prev = (self.alpha*rf_new + (1-self.alpha)*self.rf_prev
+                            if self.rf_prev is not None else rf_new)
+            self._rf_miss = 0
+        else:
+            self._rf_miss += 1
+            if self._rf_miss > self.max_miss:
+                self.rf_prev = None
+
+        return self.lf_prev, self.rf_prev, dbg
         #Todo: 150 den az veri varsa şerit bulunamadı diyoruz
-    def _poly(self, ys, xs, prev):
+    def _poly_raw(self, ys, xs):
+        # FAZ 2: SADECE ham 2. derece fit (smoothing/serbest bırakma fit() içinde)
         if len(xs)<150: return None
-        raw = np.polyfit(ys, xs, 2)
-        return self.alpha*raw+(1-self.alpha)*prev if prev is not None else raw
+        return np.polyfit(ys, xs, 2)
 
 
 # Todo: ANA ALGILAMA SINIFI
@@ -262,14 +302,14 @@ class LaneDetection:
             lx = np.polyval(lf,y); rx = np.polyval(rf,y)
             raw_k = (lx+rx)/2 - bw/2
         elif lf is not None:
-            # Yalnızca sol şerit: merkez = sol_x + şerit_genişliği/2
-            # Şerit genişliği BEV'de (bw - 2*margin) = 440px → yarısı 220px
-            # raw_k = sol_x + 220 - bw/2 = sol_x - margin
-            raw_k = np.polyval(lf, y) - self.tf.margin
+            # FAZ 2-C: Yalnızca sol şerit → merkez = sol_x + (gerçek şerit genişliği)/2
+            # Bilinen son geçerli genişlik varsa onu kullan; yoksa nominal (bw-2*margin).
+            half  = (self.swf._last_lane_width or (bw - 2*self.tf.margin)) / 2.0
+            raw_k = (np.polyval(lf, y) + half) - bw/2
         elif rf is not None:
-            # Yalnızca sağ şerit: merkez = sağ_x - şerit_genişliği/2
-            # raw_k = sağ_x - 220 - bw/2 = sağ_x - (bw - margin)
-            raw_k = np.polyval(rf, y) - (self.tf.bev_w - self.tf.margin)
+            # FAZ 2-C: Yalnızca sağ şerit → merkez = sağ_x - (gerçek şerit genişliği)/2
+            half  = (self.swf._last_lane_width or (bw - 2*self.tf.margin)) / 2.0
+            raw_k = (np.polyval(rf, y) - half) - bw/2
         else:
             raw_k = self._sk
         raw_a = math.atan(raw_k/bh)*180/math.pi if bh else 0.0
@@ -322,7 +362,9 @@ def _ros_node_class():
         class LaneDetectionNode(Node):
             def __init__(self):
                 super().__init__('lane_detection_node')
-                self.sub     = self.create_subscription(Image,'/zed/image_raw',self.cb,_IMAGE_QOS)
+                # ŞERİT: tam çözünürlük topic'i (640×360, camera_node INTER_AREA).
+                # Eskiden /zed/image_raw (320×180) alınıp büyütülüyordu → BEV uzak alan bulanıktı.
+                self.sub     = self.create_subscription(Image,'/zed/lane_raw',self.cb,_IMAGE_QOS)
                 self.p_angle = self.create_publisher(Float32,'/lane/angle',10)
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
@@ -345,12 +387,15 @@ def _ros_node_class():
                 self.get_logger().info('Serit algilama (BEV) basladi')
                 self.get_logger().info(f'SRC (640x360): {self.det.tf.src.tolist()}')
                 # TERMINAL: başlangıç logu + takip değişkenleri
-                print('[LANE] Başlatıldı | /zed/image_raw subscribe edildi', flush=True)
+                print('[LANE] Başlatıldı | /zed/lane_raw (640×360) subscribe edildi', flush=True)
                 import time as _time
                 self._lane_fps_count = 0
                 self._lane_last_status = _time.time()
                 self._lane_last_frame  = 0.0
                 self._lane_no_serit_logged = False
+                # FAZ 2: per-şerit kaybolma/geri gelme geçiş takibi
+                self._lf_was_active = False
+                self._rf_was_active = False
                 # Güvenlik kontrolü: src noktaları frame sınırları içinde mi?
                 src = self.det.tf.src
                 if src[:, 0].max() > 640 or src[:, 1].max() > 360:
@@ -374,9 +419,8 @@ def _ros_node_class():
                     fr  = _imgmsg_to_numpy(msg)
                     bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
                     h,w = bgr.shape[:2]
-                    # BEV kalibrasyonu 640×360 için yapıldı; kamera 320×180 yayınlıyor.
-                    # Kalibrasyon noktaları 320×180 frame dışına taşar → BEV tamamen bozuk.
-                    # Çözüm: işlemeden önce 640×360'a yeniden boyutlandır.
+                    # /zed/lane_raw zaten 640×360 (camera_node INTER_AREA) geliyor → resize no-op.
+                    # Bu blok yalnızca güvenlik fallback'i: yanlış boyutlu topic gelirse düzelt.
                     if w != 640 or h != 360:
                         bgr = cv2.resize(bgr, (640, 360), interpolation=cv2.INTER_LINEAR)
                         w, h = 640, 360
@@ -388,6 +432,19 @@ def _ros_node_class():
                     # Şerit bulunamazsa uyar
                     _lf = self.det.swf.lf_prev
                     _rf = self.det.swf.rf_prev
+                    # FAZ 2: per-şerit kaybolma (release) / geri gelme geçiş logu
+                    _lf_active = _lf is not None
+                    _rf_active = _rf is not None
+                    if self._lf_was_active and not _lf_active:
+                        print('[LANE] ⚠ SOL şerit kayboldu (release) — tek şerit moduna geçildi', flush=True)
+                    elif (not self._lf_was_active) and _lf_active:
+                        print('[LANE] ✓ SOL şerit geri geldi', flush=True)
+                    if self._rf_was_active and not _rf_active:
+                        print('[LANE] ⚠ SAĞ şerit kayboldu (release) — tek şerit moduna geçildi', flush=True)
+                    elif (not self._rf_was_active) and _rf_active:
+                        print('[LANE] ✓ SAĞ şerit geri geldi', flush=True)
+                    self._lf_was_active = _lf_active
+                    self._rf_was_active = _rf_active
                     if _lf is None and _rf is None:
                         if not self._lane_no_serit_logged:
                             print('[LANE] ⚠ Şerit tespit edilemiyor — düz gidiliyor', flush=True)

@@ -139,7 +139,7 @@ class SlidingWindowFitter:
     #        (None yapılır). Kısa boşlukları (kesik çizgi/gölge) köprüler, gerçekten
     #        kaybolan şeridi bırakır → donmuş polinomla sürüklenme (sapma) önlenir.
     #        width_min/max = sol-sağ şerit mesafesi mantık testi (BEV altı, ~440px nominal).
-    def __init__(self, n=9, margin=80, min_pix=40, alpha=0.25,
+    def __init__(self, n=9, margin=80, min_pix=40, alpha=0.15,
                  max_miss=6, width_min=200, width_max=620, poly_min=150):
         self.n, self.margin, self.min_pix, self.alpha = n, margin, min_pix, alpha
         self.max_miss = max_miss
@@ -245,7 +245,10 @@ class LaneDetection:
             poly_min = max(50, int(round(150 * s))),
         )
         self._sk = self._sa = 0.0
-        self._a  = 0.50
+        # α=0.25: açı EMA filtresi — önceki 0.50 çok hızlıydı, kare başına %50 ağırlık
+        # verince BEV gürültüsü filtrelenemeden geçiyordu. 0.25 ile salınım bastırılır,
+        # tepki süresi (1/α frame) ≈ 4 kare (14fps'de ~280ms) — direksiyon için yeterli.
+        self._a  = 0.25
         self._pos_thresh = 30 * s               # MERKEZ/SOL/SAĞ eşiği (px) de ölçeklenir
         self.lane_position = 0
 

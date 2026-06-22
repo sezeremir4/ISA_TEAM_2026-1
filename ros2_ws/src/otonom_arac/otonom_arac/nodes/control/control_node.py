@@ -29,10 +29,15 @@ class ControlNode(Node):
         # steer_gain:        Direksiyon kazancı; sert kırarsa düşür (0.6), yetersizse artır.
         # steer_rate:        Komut başına maks değişim (derece) — ani sıçrama/salınımı engeller.
         self.declare_parameter('steer_sign', 1.0)
-        self.declare_parameter('steer_center_bias', 0.0)
+        # center_bias: araba ortadayken ölçülen açıyı nötrle.
+        # Ölçüm (2026-06-22, şerit ortası, duraklı): ortalama ≈ -2.5°
+        # corrected = raw_angle - bias = -2.5 - (-2.5) = 0 → düz git.
+        self.declare_parameter('steer_center_bias', -2.5)
         self.declare_parameter('steer_deadzone', 2.0)
-        self.declare_parameter('steer_gain', 1.0)
-        self.declare_parameter('steer_rate', 8.0)
+        # gain=0.7: ölçüm sonrası ilk test için — sert kırarsa düşür (0.4), yetersizse artır
+        self.declare_parameter('steer_gain', 0.7)
+        # rate=5: komut başına maks 5° değişim → önceki 8°'den daha yumuşak geçiş
+        self.declare_parameter('steer_rate', 5.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)

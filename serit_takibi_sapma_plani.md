@@ -265,6 +265,29 @@ temizlendi (FAZ 1/2 mantığına dokunmadan):
 > (640×480 → ör. 480×360). Açı korunur ama eşik sabitlerini (min_pix, 150, width) yeniden
 > ölçeklemek gerekir → test gerektirir, ayrı ele alınacak.
 
+### ŞERİT TAKİBİ FPS — 3. tur: BEV detection çözünürlüğü (2026-06-20)
+
+Ölü işler temizlendikten sonra da kasıyordu → asıl yük: warp + HLS + Canny + sliding-window
+hepsi **640×480'de** çalışıyor (piksel sayısıyla orantılı). Çözüm: **BEV detection
+çözünürlüğünü düşür** — `bev_height` parametresi (referans 480).
+
+**FAZ 1 BOZULMAZ:** Girdi hâlâ 640×360 (detay). FAZ 1 *girdi* çözünürlüğüdür; BEV *çıktı*
+tuvali ayrı seçim. Warp yine detaylı girdiden örnekler, sadece daha az BEV pikseline.
+**Direksiyon KORUNUR:** açı `atan(raw_k/bh)` oran-değişmez — bev küçülünce raw_k ve bh
+aynı oranda küçülür → açı AYNI. Tüm piksel sabitleri (margin, min_pix, poly_min=150,
+width, pos_thresh) `s=bev_h/480` ile orantılı türetilir.
+
+| `bev_height` | BEV | Hız | Not |
+|---|---|---|---|
+| 480 | 640×480 | 1× | **Tam orijinal davranış** (güvenli geri dönüş) |
+| **360 (default)** | 480×360 | ~1.8× | Mild, güvenli — detection sağlam |
+| 240 | 320×240 | ~4× | Agresif — daha hızlı, çok düşükse tespit zayıflayabilir |
+
+Sahada (rebuild'siz): `ros2 run otonom_arac lane_detection_node --ros-args -p bev_height:=240`
+
+> Test: önce default (360) dene. Yetmezse 240. Tespit bozulursa 480'e dön.
+> FAZ 2 (yaşlandırma/genişlik) mantığı aynen çalışıyor, sadece sabitler ölçekli.
+
 ### Sıradaki (FAZ 3 — kontrol tarafı, onay bekliyor)
 - Çift smoothing gecikmesini azalt (virajda geç tepki) + `+3/-4` bias'ı ölç/mekanik kalibre et.
 - **Önce FAZ 1+2 sahada test edilmeli;** sonuca göre FAZ 3 gerekip gerekmediği belli olur.

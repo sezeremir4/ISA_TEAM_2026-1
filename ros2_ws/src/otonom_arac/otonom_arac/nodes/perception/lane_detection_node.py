@@ -140,10 +140,11 @@ class SlidingWindowFitter:
     #        kaybolan şeridi bırakır → donmuş polinomla sürüklenme (sapma) önlenir.
     #        width_min/max = sol-sağ şerit mesafesi mantık testi (BEV altı, ~440px nominal).
     def __init__(self, n=9, margin=80, min_pix=40, alpha=0.25,
-                 max_miss=6, width_min=200, width_max=620):
+                 max_miss=6, width_min=200, width_max=620, poly_min=150):
         self.n, self.margin, self.min_pix, self.alpha = n, margin, min_pix, alpha
         self.max_miss = max_miss
         self.width_min, self.width_max = width_min, width_max
+        self.poly_min = poly_min   # polyfit için min piksel (BEV çözünürlüğüyle ölçeklenir)
         self.lf_prev = self.rf_prev = None
         # FAZ 2: ardışık kayıp sayaçları + son geçerli şerit genişliği
         self._lf_miss = 0
@@ -214,21 +215,38 @@ class SlidingWindowFitter:
         #Todo: 150 den az veri varsa şerit bulunamadı diyoruz
     def _poly_raw(self, ys, xs):
         # FAZ 2: SADECE ham 2. derece fit (smoothing/serbest bırakma fit() içinde)
-        if len(xs)<150: return None
+        if len(xs)<self.poly_min: return None
         return np.polyfit(ys, xs, 2)
 
 
 # Todo: ANA ALGILAMA SINIFI
 
 class LaneDetection:
-    def __init__(self, fw=640, fh=360):
+    # FPS: bev_h, BEV (kuş bakışı) DETECTION çözünürlüğüdür — referans 480.
+    # Düşürülünce warp + HLS + Canny + sliding-window TÜMÜ daha az pikselde çalışır
+    # (piksel sayısıyla orantılı hızlanma). FAZ 1 BOZULMAZ: girdi hâlâ 640×360 (detay),
+    # warp ondan örnekler — sadece çıktı tuvali küçülür. Açı atan(raw_k/bh) oran-değişmez
+    # olduğu için DİREKSİYON KORUNUR. Tüm piksel sabitleri s = bev_h/480 ile ölçeklenir.
+    def __init__(self, fw=640, fh=360, bev_h=360):
         self.fw, self.fh = fw, fh
-        # frame_w/frame_h ile src noktaları otomatik ölçeklenir
-        self.tf  = PerspectiveTransformer(frame_w=fw, frame_h=fh)
+        s = bev_h / 480.0                       # referans 640×480'e göre ölçek
+        bev_w  = int(round(640 * s))
+        margin = int(round(100 * s))            # BEV kenar boşluğu
+        # frame_w/frame_h ile src noktaları otomatik ölçeklenir (girdi 640×360 sabit)
+        self.tf  = PerspectiveTransformer(bev_w=bev_w, bev_h=int(bev_h), margin=margin,
+                                          frame_w=fw, frame_h=fh)
         self.wd  = WhiteLaneDetector()
-        self.swf = SlidingWindowFitter()
+        # Sliding-window piksel sabitleri de ölçeklenir (yoksa düşük çözünürlükte şerit bulunamaz)
+        self.swf = SlidingWindowFitter(
+            margin   = max(20, int(round(80  * s))),
+            min_pix  = max(10, int(round(40  * s))),
+            width_min= max(60, int(round(200 * s))),
+            width_max= int(round(620 * s)),
+            poly_min = max(50, int(round(150 * s))),
+        )
         self._sk = self._sa = 0.0
         self._a  = 0.50
+        self._pos_thresh = 30 * s               # MERKEZ/SOL/SAĞ eşiği (px) de ölçeklenir
         self.lane_position = 0
 
     def process(self, frame, w, h):
@@ -318,7 +336,7 @@ class LaneDetection:
         raw_a = math.atan(raw_k/bh)*180/math.pi if bh else 0.0
         self._sk = self._a*raw_k + (1-self._a)*self._sk
         self._sa = self._a*raw_a + (1-self._a)*self._sa
-        self.lane_position = 0 if abs(self._sk)<30 else (-1 if self._sk<0 else 1)
+        self.lane_position = 0 if abs(self._sk)<self._pos_thresh else (-1 if self._sk<0 else 1)
 
     def _hud(self, frame, w, h):
         lbl   = {-1:"SOL",0:"MERKEZ",1:"SAG"}.get(self.lane_position,"?")
@@ -372,8 +390,14 @@ def _ros_node_class():
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
                 self.p_bev   = self.create_publisher(Image,'/lane/bev_image',_IMAGE_QOS)
-                # BEV kalibrasyonu 640×360 için — _process içinde resize yapılıyor
-                self.det     = LaneDetection(fw=640, fh=360)
+                # BEV detection çözünürlüğü (FPS knobu): düşür → daha hızlı işleme.
+                # Referans 480. 360 ≈ 1.8× hızlı, 240 ≈ 4× hızlı. Açı/direksiyon korunur
+                # (oran-değişmez); çok düşürülürse şerit tespiti zayıflayabilir.
+                # Sahada: ros2 run otonom_arac lane_detection_node --ros-args -p bev_height:=240
+                self.declare_parameter('bev_height', 360)
+                _bev_h = int(self.get_parameter('bev_height').value)
+                self.det     = LaneDetection(fw=640, fh=360, bev_h=_bev_h)
+                print(f'[LANE] BEV detection çözünürlüğü: {self.det.tf.bev_w}×{self.det.tf.bev_h}', flush=True)
                 # Busy guard: işlem devam ederken gelen yeni frame'ler drop edilir (birikme olmaz)
                 self._busy = False
                 self._busy_lock = threading.Lock()

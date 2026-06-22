@@ -478,10 +478,12 @@ def _ros_node_class():
                             self._lane_no_serit_logged = True
                     else:
                         self._lane_no_serit_logged = False
-                    # TERMINAL: 10 saniyede bir özet
-                    if _now - self._lane_last_status >= 10.0:
+                    # TERMINAL: 5 saniyede bir özet (FPS dahil — teşhis için)
+                    if _now - self._lane_last_status >= 5.0:
+                        _elapsed = _now - self._lane_last_status
+                        _fps = self._lane_fps_count / _elapsed if _elapsed > 0 else 0.0
                         print(
-                            f'[LANE] \u2713 Aktif | açı={self.det.smooth_aci:.1f}° | '
+                            f'[LANE] \u2713 İşleme FPS={_fps:.1f} | açı={self.det.smooth_aci:.1f}° | '
                             f'offset={self.det.smooth_kayma:.1f} | '
                             f'eşik={self.det.wd._bt_smooth:.0f}',
                             flush=True)

@@ -127,7 +127,7 @@ class WhiteLaneDetector:
             bt = self.bt  # adaptive kapalıysa sabit değer kullan
 
         _, white = cv2.threshold(l, bt, 255, cv2.THRESH_BINARY)
-        edges = cv2.Canny(cv2.GaussianBlur(l, (5, 5), 0), self.cl, self.ch)
+        edges = cv2.Canny(cv2.GaussianBlur(l, (3, 3), 0), self.cl, self.ch)
         return cv2.bitwise_or(white, edges)
 
 
@@ -394,7 +394,7 @@ def _ros_node_class():
                 # Referans 480. 360 ≈ 1.8× hızlı, 240 ≈ 4× hızlı. Açı/direksiyon korunur
                 # (oran-değişmez); çok düşürülürse şerit tespiti zayıflayabilir.
                 # Sahada: ros2 run otonom_arac lane_detection_node --ros-args -p bev_height:=240
-                self.declare_parameter('bev_height', 360)
+                self.declare_parameter('bev_height', 240)
                 _bev_h = int(self.get_parameter('bev_height').value)
                 self.det     = LaneDetection(fw=640, fh=360, bev_h=_bev_h)
                 print(f'[LANE] BEV detection çözünürlüğü: {self.det.tf.bev_w}×{self.det.tf.bev_h}', flush=True)

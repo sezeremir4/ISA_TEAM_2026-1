@@ -217,6 +217,19 @@ bırakma, geri gelme, çapraz reddi — tüm senaryolar geçti.
 
 > `max_miss`, `width_min`, `width_max` `SlidingWindowFitter.__init__`'te parametre — sahada ayarlanabilir.
 
+### FAZ 1 DÜZELTME — Kamera FPS regresyonu (2026-06-20)
+
+**Belirti:** GUI açılınca kamera FPS'i düştü. **Sebep:** FAZ 1'de eklenen `/zed/lane_raw`
+(640×360, 691KB) yayını, GUI'ye giden `/zed/image_raw` (320×180) ile **aynı tek-thread
+publish loop'ta her karede** yapılıyordu → loop yavaşladı + ~20MB/s ekstra DDS trafiği.
+
+**Baseline (FAZ 1 öncesi):** `/zed/image_raw` ~30fps (VGA 30fps capture, tasarım hedefi).
+
+**Düzeltme (`camera_node.py`):** `/zed/lane_raw` artık **hız-sınırlı** (`lane_raw_fps`
+parametresi, default **15fps**). Şerit algılama busy-guard ile zaten ~15fps'ten fazlasını
+işleyemiyor; bu yüzden GUI publish path'i çoğu iterasyonda hafif kalır, kamera FPS'i geri gelir.
+Sahada: `ros2 run otonom_arac camera_node --ros-args -p lane_raw_fps:=10` ile ayarlanabilir (0=sınırsız).
+
 ### Sıradaki (FAZ 3 — kontrol tarafı, onay bekliyor)
 - Çift smoothing gecikmesini azalt (virajda geç tepki) + `+3/-4` bias'ı ölç/mekanik kalibre et.
 - **Önce FAZ 1+2 sahada test edilmeli;** sonuca göre FAZ 3 gerekip gerekmediği belli olur.

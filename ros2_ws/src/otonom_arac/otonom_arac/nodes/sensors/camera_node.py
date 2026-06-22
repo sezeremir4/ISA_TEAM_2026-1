@@ -378,6 +378,14 @@ class CameraNode(Node):
         self._lane_buf = bytearray(640 * 360 * 3)
         self._lane_msg.data = self._lane_buf
         self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
+        # /zed/lane_raw HIZ SINIRI: GUI'ye giden /zed/image_raw publish path'ini
+        # boğmamak için. Şerit algılama busy-guard + ağır BEV işlemesi ile zaten
+        # ~15fps'ten fazlasını işleyemiyor; 30fps × 691KB publish kamera FPS'ini
+        # düşürüyordu. lane_raw_fps parametresiyle sahada ayarlanabilir (0 = sınırsız).
+        self._lane_last_pub_ns = 0
+        self.declare_parameter('lane_raw_fps', 15.0)
+        _lane_fps = float(self.get_parameter('lane_raw_fps').value)
+        self._lane_pub_interval_ns = int(1e9 / _lane_fps) if _lane_fps > 0 else 0
 
         self._rs_msg = Image()
         self._rs_msg.encoding = 'rgb8'
@@ -576,20 +584,26 @@ class CameraNode(Node):
 
                 # ŞERİT ALGILAMA: tam çözünürlük 640×360 (INTER_AREA — küçültmede en kaliteli).
                 # VGA 672×376 → 640×360 hafif küçültme; detay korunur, BEV uzak alanı netleşir.
-                lane_img = cv2.resize(zed_rgb, (640, 360), interpolation=cv2.INTER_AREA)
-                needed_l = lane_img.nbytes
-                if len(self._lane_buf) != needed_l:
-                    self._lane_buf = bytearray(needed_l)
-                    self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
-                    self._lane_msg.height = lane_img.shape[0]
-                    self._lane_msg.width  = lane_img.shape[1]
-                    self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
-                np.copyto(self._lane_np_view, lane_img.ravel())
-                self._lane_msg.data = self._lane_buf
-                self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
-                self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000
-                self._lane_msg.header.frame_id = 'zed_camera_link'
-                self.zed_lane_publisher.publish(self._lane_msg)
+                # HIZ SINIRI: bu ağır iş (resize + 691KB copyto + 691KB DDS publish) yalnızca
+                # lane_raw_fps hızında yapılır → GUI'nin /zed/image_raw publish'i çoğu
+                # iterasyonda hafif kalır, kamera FPS'i korunur.
+                if (self._lane_pub_interval_ns == 0 or
+                        capture_ns - self._lane_last_pub_ns >= self._lane_pub_interval_ns):
+                    self._lane_last_pub_ns = capture_ns
+                    lane_img = cv2.resize(zed_rgb, (640, 360), interpolation=cv2.INTER_AREA)
+                    needed_l = lane_img.nbytes
+                    if len(self._lane_buf) != needed_l:
+                        self._lane_buf = bytearray(needed_l)
+                        self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
+                        self._lane_msg.height = lane_img.shape[0]
+                        self._lane_msg.width  = lane_img.shape[1]
+                        self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
+                    np.copyto(self._lane_np_view, lane_img.ravel())
+                    self._lane_msg.data = self._lane_buf
+                    self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
+                    self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000
+                    self._lane_msg.header.frame_id = 'zed_camera_link'
+                    self.zed_lane_publisher.publish(self._lane_msg)
 
                 _total_ms = (time.monotonic() - _t_total) * 1000.0
                 self._zed_pub_latency_ms = (time.monotonic_ns() - start_pub_ns) / 1e6

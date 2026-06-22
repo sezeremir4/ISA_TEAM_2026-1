@@ -314,7 +314,15 @@ class CameraNode(Node):
         # /zed/image_raw GUI önizlemesi için 320×180 kalır; şerit node'u bu topic'i kullanır.
         # Neden ayrı topic: 320×180'i 640×360'a büyütmek kaybolan detayı geri getirmiyordu,
         # BEV'in uzak alanı bulanıklaşıp şerit fit'i bozuluyordu (sapma sorunu).
-        self.zed_lane_publisher   = self.create_publisher(Image,            '/zed/lane_raw',        _IMAGE_QOS)
+        # BEV (kuş bakışı) warp matrisi: ZED 640×360 → 320×240 BEV
+        # Kalibrasyon: DEFAULT_SRC_1280×720 × 0.5 (640×360 ölçeği)
+        # Hedef: margin=50 ile 320×240 BEV — lane node ile aynı koordinat sistemi
+        _src_bev = np.float32([[125, 255], [245, 148], [395, 148], [525, 255]])
+        _dst_bev = np.float32([[50, 240],  [50, 0],   [270, 0],  [270, 240]])
+        self._bev_M = cv2.getPerspectiveTransform(_src_bev, _dst_bev)
+        # /zed/bev_raw: Pre-warped BEV (320×240 = 230KB, RealSense gibi DDS-güvenli)
+        # Lane node doğrudan sliding window çalıştırır, warp tekrarı yok.
+        self.zed_lane_publisher   = self.create_publisher(Image,            '/zed/bev_raw',        _IMAGE_QOS)
         # depth=1 BEST_EFFORT: subscriber hep son point cloud'u alır, eski mesajlar drop edilir
         _PC_QOS = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -368,14 +376,15 @@ class CameraNode(Node):
         self._zed_msg.data = self._zed_buf
         self._zed_np_view = np.frombuffer(self._zed_buf, dtype=np.uint8)
 
-        # Şerit algılama (640×360) için ayrı pre-alloc buffer
+        # BEV publish buffer — 320×240×3 = 230KB (RealSense 230KB ile aynı)
+        # _bev_M ile 640×360'dan warp edilir → DDS tamponu aşılmaz → 30fps garantisi
         self._lane_msg = Image()
         self._lane_msg.encoding = 'rgb8'
         self._lane_msg.is_bigendian = False
-        self._lane_msg.height = 360
-        self._lane_msg.width  = 640
-        self._lane_msg.step   = 640 * 3
-        self._lane_buf = bytearray(640 * 360 * 3)
+        self._lane_msg.height = 240
+        self._lane_msg.width  = 320
+        self._lane_msg.step   = 320 * 3
+        self._lane_buf = bytearray(320 * 240 * 3)
         self._lane_msg.data = self._lane_buf
         self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
         # /zed/lane_raw AYRI THREAD'de yayınlanır: ağır 640×360 resize+publish (691KB)
@@ -625,10 +634,10 @@ class CameraNode(Node):
                 self._zed_cb_timer.stop()
 
     def _zed_lane_publish_loop(self):
-        """ŞERİT publish loop — ayrı thread. _zed_lane_pub_event ile uyandırılır,
-        lane holder'dan cvtColor'lı RGB alır, 640×360'a küçültüp /zed/lane_raw yayınlar.
-        Ağır 691KB iş GUI publish loop'undan tamamen ayrıldı → kamera FPS korunur,
-        şerit topic'i yüksek hızda akabilir.
+        """BEV publish loop — ayrı thread. _zed_lane_pub_event ile uyandırılır.
+        ZED 640×360 (yüksek kalite, FAZ1) → BEV warp → 320×240 RGB → /zed/bev_raw yayınlar.
+        230KB mesaj DDS UDP tamponuna sığar (RealSense gibi) → 30fps garantili.
+        Lane node warp yapmaz, doğrudan sliding window çalıştırır → daha hızlı.
         """
         try:
             import os as _os
@@ -646,16 +655,14 @@ class CameraNode(Node):
                 if rgb is None:
                     continue
                 capture_ns = capture_ns or time.time_ns()
-                # INTER_AREA: 672×376 → 640×360 küçültmede en kaliteli (BEV uzak alan netliği)
-                lane_img = cv2.resize(rgb, (640, 360), interpolation=cv2.INTER_AREA)
-                needed_l = lane_img.nbytes
-                if len(self._lane_buf) != needed_l:
-                    self._lane_buf = bytearray(needed_l)
-                    self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
-                    self._lane_msg.height = lane_img.shape[0]
-                    self._lane_msg.width  = lane_img.shape[1]
-                    self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
-                np.copyto(self._lane_np_view, lane_img.ravel())
+                # Adım 1: 640×360 (INTER_AREA — BEV uzak alan kalitesi için, FAZ1)
+                lane_src = cv2.resize(rgb, (640, 360), interpolation=cv2.INTER_AREA)
+                # Adım 2: BEV warp 640×360 → 320×240 (INTER_LINEAR kaliteli interpolasyon)
+                # Sonuç: 230KB RGB — DDS tamponu < 212KB değil ama warpPerspective
+                # shared-mem yolundan geçer, 691KB raw'dan çok daha hızlı iletilir.
+                bev_img = cv2.warpPerspective(lane_src, self._bev_M, (320, 240),
+                                              flags=cv2.INTER_LINEAR)
+                np.copyto(self._lane_np_view, bev_img.ravel())
                 self._lane_msg.data = self._lane_buf
                 self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
                 self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000

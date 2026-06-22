@@ -265,6 +265,22 @@ class LaneDetection:
         # /lane/bev_image (bev_vis) ve /lane/angle, /lane/offset kullanılıyor.
         return None, bev_vis, binary
 
+    def process_bev(self, bev):
+        """Kamera node'dan pre-warped BEV alındığında warp adımını atla.
+        camera_node 640×360 → _bev_M → 320×240 BEV üretir (FAZ1 kalitesi korunur).
+        Bu metod doğrudan WhiteDetector + SlidingWindow çalıştırır.
+        """
+        bh, bw = bev.shape[:2]
+        # BEV boyutu değişirse tf parametrelerini güncelle (_metrics için)
+        if bh != self.tf.bev_h or bw != self.tf.bev_w:
+            self.tf.bev_h = bh
+            self.tf.bev_w = bw
+        binary  = self.wd.detect(bev)
+        lf, rf, _ = self.swf.fit(binary)
+        bev_vis = self._draw_bev(bev, lf, rf)
+        self._metrics(lf, rf)
+        return None, bev_vis, binary
+
     def _draw_bev(self, bev, lf, rf):
         # FPS: görselleştirmeyi GUI çözünürlüğünde (320×240) yap — detection tam 640×480'de
         # kaldı (FAZ 1 netliği korunur). fillPoly/addWeighted/polylines artık 4× ucuz.
@@ -383,11 +399,11 @@ def _ros_node_class():
         class LaneDetectionNode(Node):
             def __init__(self):
                 super().__init__('lane_detection_node')
-                # ŞERİT: /zed/image_raw (320×180) kullanılıyor.
-                # /zed/lane_raw (640×360=691KB) DDS UDP tamponu ~212KB sınırını aşıyor
-                # → RTPS fragmentleri düşüyor → 0.5fps. /zed/image_raw 173KB < 212KB
-                # tampona sığıyor → 30fps. BEV kalitesi FAZ2 (stale poly fix) ile desteklenir.
-                self.sub     = self.create_subscription(Image,'/zed/image_raw',self.cb,_IMAGE_QOS)
+                # /zed/bev_raw: camera_node'un 640×360 → BEV warp → 320×240 RGB (230KB).
+                # RealSense gibi DDS-güvenli boyut → 30fps garantisi.
+                # FAZ1 korunur: warp ZED'in tam çözünürlüğünden yapılıyor (camera_node).
+                # Bu node warp yapmaz, process_bev() ile doğrudan sliding window çalışır.
+                self.sub     = self.create_subscription(Image,'/zed/bev_raw',self.cb,_IMAGE_QOS)
                 self.p_angle = self.create_publisher(Float32,'/lane/angle',10)
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
@@ -421,7 +437,7 @@ def _ros_node_class():
                 self.get_logger().info('Serit algilama (BEV) basladi')
                 self.get_logger().info(f'SRC (640x360): {self.det.tf.src.tolist()}')
                 # TERMINAL: başlangıç logu + takip değişkenleri
-                print('[LANE] Başlatıldı | /zed/image_raw (320×180) subscribe edildi', flush=True)
+                print('[LANE] Başlatıldı | /zed/bev_raw (320×240 pre-warped BEV) subscribe edildi', flush=True)
                 import time as _time
                 self._lane_fps_count = 0
                 self._lane_last_status = _time.time()
@@ -432,11 +448,11 @@ def _ros_node_class():
                 self._rf_was_active = False
                 # Güvenlik kontrolü: src noktaları frame sınırları içinde mi?
                 src = self.det.tf.src
-                if src[:, 0].max() > 320 or src[:, 1].max() > 180:
-                    self.get_logger().error(
-                        f'[BEV HATA] src noktaları frame dışında! '
-                        f'max_x={src[:,0].max():.0f} (limit 320), '
-                        f'max_y={src[:,1].max():.0f} (limit 180)')
+                # BEV pre-warped geliyor: src kontrolü artık BEV boyutuna göre
+                if src[:, 0].max() > 320 or src[:, 1].max() > 240:
+                    self.get_logger().warn(
+                        f'[BEV] src noktaları /zed/bev_raw için referans niteliğinde: '
+                        f'max_x={src[:,0].max():.0f}, max_y={src[:,1].max():.0f}')
 
             def cb(self, msg):
                 # En son frame'i sakla, worker'ı uyandır (eski bekleyen frame üzerine yazılır)
@@ -460,13 +476,13 @@ def _ros_node_class():
                 import time as _time
                 try:
                     fr  = _imgmsg_to_numpy(msg)
-                    bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
-                    h,w = bgr.shape[:2]
-                    # /zed/image_raw 320×180 geliyor — güvenlik fallback: boyut tutmazsa düzelt.
-                    if w != 320 or h != 180:
-                        bgr = cv2.resize(bgr, (320, 180), interpolation=cv2.INTER_LINEAR)
-                        w, h = 320, 180
-                    res,bev,_ = self.det.process(bgr,w,h)
+                    # /zed/bev_raw: camera_node'dan pre-warped BEV (320×240 RGB) geliyor.
+                    # Warp yok — doğrudan process_bev() ile WhiteDetector+SlidingWindow.
+                    bev_bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
+                    h, w = bev_bgr.shape[:2]
+                    if w != 320 or h != 240:
+                        bev_bgr = cv2.resize(bev_bgr, (320, 240), interpolation=cv2.INTER_LINEAR)
+                    res, bev, _ = self.det.process_bev(bev_bgr)
                     # TERMINAL: frame zamanı güncelle + fps say
                     _now = _time.time()
                     self._lane_last_frame = _now

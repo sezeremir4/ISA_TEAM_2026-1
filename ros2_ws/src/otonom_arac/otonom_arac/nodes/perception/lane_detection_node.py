@@ -383,9 +383,11 @@ def _ros_node_class():
         class LaneDetectionNode(Node):
             def __init__(self):
                 super().__init__('lane_detection_node')
-                # ŞERİT: tam çözünürlük topic'i (640×360, camera_node INTER_AREA).
-                # Eskiden /zed/image_raw (320×180) alınıp büyütülüyordu → BEV uzak alan bulanıktı.
-                self.sub     = self.create_subscription(Image,'/zed/lane_raw',self.cb,_IMAGE_QOS)
+                # ŞERİT: /zed/image_raw (320×180) kullanılıyor.
+                # /zed/lane_raw (640×360=691KB) DDS UDP tamponu ~212KB sınırını aşıyor
+                # → RTPS fragmentleri düşüyor → 0.5fps. /zed/image_raw 173KB < 212KB
+                # tampona sığıyor → 30fps. BEV kalitesi FAZ2 (stale poly fix) ile desteklenir.
+                self.sub     = self.create_subscription(Image,'/zed/image_raw',self.cb,_IMAGE_QOS)
                 self.p_angle = self.create_publisher(Float32,'/lane/angle',10)
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
@@ -396,7 +398,7 @@ def _ros_node_class():
                 # Sahada: ros2 run otonom_arac lane_detection_node --ros-args -p bev_height:=240
                 self.declare_parameter('bev_height', 240)
                 _bev_h = int(self.get_parameter('bev_height').value)
-                self.det     = LaneDetection(fw=640, fh=360, bev_h=_bev_h)
+                self.det     = LaneDetection(fw=320, fh=180, bev_h=_bev_h)
                 print(f'[LANE] BEV detection çözünürlüğü: {self.det.tf.bev_w}×{self.det.tf.bev_h}', flush=True)
                 # Persistent worker thread — her frame'de yeni thread açmak yerine tek
                 # thread sürekli çalışır, event ile uyandırılır. Thread startup gecikmesi
@@ -419,7 +421,7 @@ def _ros_node_class():
                 self.get_logger().info('Serit algilama (BEV) basladi')
                 self.get_logger().info(f'SRC (640x360): {self.det.tf.src.tolist()}')
                 # TERMINAL: başlangıç logu + takip değişkenleri
-                print('[LANE] Başlatıldı | /zed/lane_raw (640×360) subscribe edildi', flush=True)
+                print('[LANE] Başlatıldı | /zed/image_raw (320×180) subscribe edildi', flush=True)
                 import time as _time
                 self._lane_fps_count = 0
                 self._lane_last_status = _time.time()
@@ -430,11 +432,11 @@ def _ros_node_class():
                 self._rf_was_active = False
                 # Güvenlik kontrolü: src noktaları frame sınırları içinde mi?
                 src = self.det.tf.src
-                if src[:, 0].max() > 640 or src[:, 1].max() > 360:
+                if src[:, 0].max() > 320 or src[:, 1].max() > 180:
                     self.get_logger().error(
                         f'[BEV HATA] src noktaları frame dışında! '
-                        f'max_x={src[:,0].max():.0f} (limit 640), '
-                        f'max_y={src[:,1].max():.0f} (limit 360)')
+                        f'max_x={src[:,0].max():.0f} (limit 320), '
+                        f'max_y={src[:,1].max():.0f} (limit 180)')
 
             def cb(self, msg):
                 # En son frame'i sakla, worker'ı uyandır (eski bekleyen frame üzerine yazılır)
@@ -460,11 +462,10 @@ def _ros_node_class():
                     fr  = _imgmsg_to_numpy(msg)
                     bgr = cv2.cvtColor(fr, cv2.COLOR_RGB2BGR)
                     h,w = bgr.shape[:2]
-                    # /zed/lane_raw zaten 640×360 (camera_node INTER_AREA) geliyor → resize no-op.
-                    # Bu blok yalnızca güvenlik fallback'i: yanlış boyutlu topic gelirse düzelt.
-                    if w != 640 or h != 360:
-                        bgr = cv2.resize(bgr, (640, 360), interpolation=cv2.INTER_LINEAR)
-                        w, h = 640, 360
+                    # /zed/image_raw 320×180 geliyor — güvenlik fallback: boyut tutmazsa düzelt.
+                    if w != 320 or h != 180:
+                        bgr = cv2.resize(bgr, (320, 180), interpolation=cv2.INTER_LINEAR)
+                        w, h = 320, 180
                     res,bev,_ = self.det.process(bgr,w,h)
                     # TERMINAL: frame zamanı güncelle + fps say
                     _now = _time.time()

@@ -398,18 +398,23 @@ def _ros_node_class():
                 _bev_h = int(self.get_parameter('bev_height').value)
                 self.det     = LaneDetection(fw=640, fh=360, bev_h=_bev_h)
                 print(f'[LANE] BEV detection çözünürlüğü: {self.det.tf.bev_w}×{self.det.tf.bev_h}', flush=True)
-                # Busy guard: işlem devam ederken gelen yeni frame'ler drop edilir (birikme olmaz)
-                self._busy = False
-                self._busy_lock = threading.Lock()
-                # BEV publish pre-alloc buffer — tobytes() allocation ortadan kalkar
-                _bh, _bw = self.det.tf.bev_h, self.det.tf.bev_w
-                self._bev_buf = bytearray(_bh * _bw * 3)
+                # Persistent worker thread — her frame'de yeni thread açmak yerine tek
+                # thread sürekli çalışır, event ile uyandırılır. Thread startup gecikmesi
+                # (~50-100ms/frame) ortadan kalkar: 3 FPS → 10+ FPS beklenen iyileşme.
+                self._running = True
+                self._frame_lock = threading.Lock()
+                self._frame_pending = None
+                self._frame_event = threading.Event()
+                self._worker = threading.Thread(target=self._worker_loop, daemon=True)
+                self._worker.start()
+                # BEV publish pre-alloc buffer — _draw_bev 320×240 çıkarıyor, sabit
+                self._bev_buf = bytearray(320 * 240 * 3)
                 self._bev_np_view = np.frombuffer(self._bev_buf, dtype=np.uint8)
                 self._bev_msg = Image()
                 self._bev_msg.encoding = 'rgb8'
-                self._bev_msg.height = _bh
-                self._bev_msg.width = _bw
-                self._bev_msg.step = _bw * 3
+                self._bev_msg.height = 240
+                self._bev_msg.width = 320
+                self._bev_msg.step = 320 * 3
                 self._bev_msg.is_bigendian = False
                 self.get_logger().info('Serit algilama (BEV) basladi')
                 self.get_logger().info(f'SRC (640x360): {self.det.tf.src.tolist()}')
@@ -432,13 +437,22 @@ def _ros_node_class():
                         f'max_y={src[:,1].max():.0f} (limit 360)')
 
             def cb(self, msg):
-                # ROS spin thread'ini bloklamadan çalış:
-                # işlem sürüyorsa yeni frame'i hemen drop et (latency birikimi engellenir)
-                with self._busy_lock:
-                    if self._busy:
-                        return
-                    self._busy = True
-                threading.Thread(target=self._process, args=(msg,), daemon=True).start()
+                # En son frame'i sakla, worker'ı uyandır (eski bekleyen frame üzerine yazılır)
+                with self._frame_lock:
+                    self._frame_pending = msg
+                self._frame_event.set()
+
+            def _worker_loop(self):
+                while self._running:
+                    triggered = self._frame_event.wait(timeout=0.5)
+                    self._frame_event.clear()
+                    if not triggered or not self._running:
+                        continue
+                    with self._frame_lock:
+                        msg = self._frame_pending
+                        self._frame_pending = None
+                    if msg is not None:
+                        self._process(msg)
 
             def _process(self, msg):
                 import time as _time
@@ -495,9 +509,7 @@ def _ros_node_class():
 
                     # BEV publish: pre-alloc buffer ile tobytes() yok
                     bev_rgb = cv2.cvtColor(bev, cv2.COLOR_BGR2RGB)
-                    # FIX ADIM-F: BEV 640×480 → 320×240 (921KB → 230KB)
-                    # gui_bev 2fps → 10fps+ hedefi: DDS serialize 4x azalır.
-                    bev_rgb = cv2.resize(bev_rgb, (320, 240), interpolation=cv2.INTER_NEAREST)
+                    # bev zaten _draw_bev'den 320×240 çıkıyor — redundant resize kaldırıldı
                     needed = bev_rgb.nbytes
                     if len(self._bev_buf) != needed:
                         self._bev_buf = bytearray(needed)
@@ -519,9 +531,12 @@ def _ros_node_class():
                     self.p_off.publish(o)
                 except Exception as e:
                     self.get_logger().error(str(e))
-                finally:
-                    with self._busy_lock:
-                        self._busy = False
+
+            def destroy_node(self):
+                self._running = False
+                self._frame_event.set()
+                self._worker.join(timeout=2.0)
+                super().destroy_node()
 
         return LaneDetectionNode
     except ImportError:

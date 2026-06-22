@@ -247,6 +247,24 @@ Sahada: `ros2 run otonom_arac camera_node --ros-args -p lane_raw_fps:=10` ile ay
 > sadece ölü görselleştirme kaldırıldı, çizim vektörize edildi, yayın thread'i ayrıştı.
 > `lane_raw_fps` parametresi hâlâ var (DDS boğulursa düşür: `-p lane_raw_fps:=20`).
 
+### ŞERİT TAKİBİ FPS — 2. tur (görüntü işleme, 2026-06-20)
+
+GUI'de şerit takibi paneli kasıyordu. Lane node işleme hattındaki kalan ölü/ağır işler
+temizlendi (FAZ 1/2 mantığına dokunmadan):
+
+| # | Değişiklik | Etki |
+|---|---|---|
+| 1 | **`fit()` içindeki dead debug array kaldırıldı:** `dbg=np.dstack(binary×3)×255` + 18 `cv2.rectangle` + 2 fancy-index her karede üretilip atılıyordu (`sw_dbg` hiç kullanılmıyordu, ~921KB+işlem boşa) | **En büyük işleme kazancı** |
+| 2 | **`_draw_bev` artık 320×240'ta çiziyor** (fillPoly/addWeighted/polylines 4× ucuz); detection tam 640×480'de kaldı (FAZ 1 netliği korunur) | BEV görselleştirme hızlandı |
+
+> Detection (warp 640×480 + HLS + Canny + sliding-window) tam çözünürlükte; sadece
+> görselleştirme GUI çözünürlüğüne indi. Açı/offset `_metrics`'ten (tam çözünürlük lf/rf)
+> geliyor → şerit takibi doğruluğu **değişmedi**.
+>
+> Hâlâ kasarsa kalan tek büyük kaldıraç: **BEV detection çözünürlüğünü düşürmek**
+> (640×480 → ör. 480×360). Açı korunur ama eşik sabitlerini (min_pix, 150, width) yeniden
+> ölçeklemek gerekir → test gerektirir, ayrı ele alınacak.
+
 ### Sıradaki (FAZ 3 — kontrol tarafı, onay bekliyor)
 - Çift smoothing gecikmesini azalt (virajda geç tepki) + `+3/-4` bias'ı ölç/mekanik kalibre et.
 - **Önce FAZ 1+2 sahada test edilmeli;** sonuca göre FAZ 3 gerekip gerekmediği belli olur.

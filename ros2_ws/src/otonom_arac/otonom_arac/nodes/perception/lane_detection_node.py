@@ -163,20 +163,18 @@ class SlidingWindowFitter:
         ny,nx = np.array(nz[0]), np.array(nz[1])
         lc,rc = self._peaks(binary)
         li,ri = [],[]
-        dbg   = np.dstack((binary,binary,binary))*255
 
         for win in range(self.n):
             y0,y1 = h-(win+1)*wh, h-win*wh
             gl = ((ny>=y0)&(ny<y1)&(nx>=lc-self.margin)&(nx<lc+self.margin)).nonzero()[0]
             gr = ((ny>=y0)&(ny<y1)&(nx>=rc-self.margin)&(nx<rc+self.margin)).nonzero()[0]
-            cv2.rectangle(dbg,(lc-self.margin,y0),(lc+self.margin,y1),(0,255,0),1)
-            cv2.rectangle(dbg,(rc-self.margin,y0),(rc+self.margin,y1),(0,255,0),1)
             li.append(gl); ri.append(gr)
             if len(gl)>self.min_pix: lc=int(np.mean(nx[gl]))
             if len(gr)>self.min_pix: rc=int(np.mean(nx[gr]))
 
         li,ri = np.concatenate(li), np.concatenate(ri)
-        dbg[ny[li],nx[li]]=[255,100,100]; dbg[ny[ri],nx[ri]]=[100,100,255]
+        # NOT (FPS): debug görselleştirme (dbg = dstack×255 + 18 rectangle + fancy-index)
+        # KALDIRILDI — sw_dbg hiçbir yerde kullanılmıyordu (her karede ~921KB + işlem boşa).
 
         #Todo: Kıvrımlı şeritleri takip edebiliyoruz
         # FAZ 2: önce SADECE bu karenin ham fitini al (smoothing aşağıda yapılır)
@@ -212,7 +210,7 @@ class SlidingWindowFitter:
             if self._rf_miss > self.max_miss:
                 self.rf_prev = None
 
-        return self.lf_prev, self.rf_prev, dbg
+        return self.lf_prev, self.rf_prev, None
         #Todo: 150 den az veri varsa şerit bulunamadı diyoruz
     def _poly_raw(self, ys, xs):
         # FAZ 2: SADECE ham 2. derece fit (smoothing/serbest bırakma fit() içinde)
@@ -239,7 +237,7 @@ class LaneDetection:
         binary = self.wd.detect(bev)# Todo: Kuş bakışından beyaz şeritleri bulur
         lf,rf,sw_dbg = self.swf.fit(binary)
 
-        bev_vis = self._draw_bev(bev.copy(), lf, rf)
+        bev_vis = self._draw_bev(bev, lf, rf)
 
         self._metrics(lf, rf)
 
@@ -250,27 +248,31 @@ class LaneDetection:
         return None, bev_vis, binary
 
     def _draw_bev(self, bev, lf, rf):
-        if lf is None or rf is None: return bev
-        h,w   = bev.shape[:2]
-        py    = np.linspace(0, h-1, h)
-        lx    = np.clip(np.polyval(lf,py), 0, w-1)
-        rx    = np.clip(np.polyval(rf,py), 0, w-1)
-        mx    = (lx+rx)/2
+        # FPS: görselleştirmeyi GUI çözünürlüğünde (320×240) yap — detection tam 640×480'de
+        # kaldı (FAZ 1 netliği korunur). fillPoly/addWeighted/polylines artık 4× ucuz.
+        # Açı/offset _metrics'ten (tam çözünürlük lf/rf) geliyor → bu sadece görsel.
+        bh, bw = bev.shape[:2]
+        sw, sh = 320, 240
+        vis = cv2.resize(bev, (sw, sh), interpolation=cv2.INTER_NEAREST)
+        if lf is None or rf is None:
+            return vis
+        sx, sy = sw / bw, sh / bh
+        py   = np.linspace(0, bh-1, sh)
+        lx   = np.clip(np.polyval(lf, py), 0, bw-1) * sx
+        rx   = np.clip(np.polyval(rf, py), 0, bw-1) * sx
+        mx   = (lx + rx) / 2.0
+        pys  = py * sy
+        ptsl = np.column_stack([lx, pys]).astype(np.int32)
+        ptsr = np.column_stack([rx, pys]).astype(np.int32)
+        ptsm = np.column_stack([mx, pys]).astype(np.int32)
 
-        fill = bev.copy()
-        ptsl = np.column_stack([lx,py]).astype(np.int32)
-        
-        ptsr = np.column_stack([rx,py]).astype(np.int32)
-        cv2.fillPoly(fill, [np.vstack([ptsl,ptsr[::-1]])], (0,180,0))
-        bev = cv2.addWeighted(bev, 0.45, fill, 0.55, 0)
-
-        # FPS: 480-iterasyonluk cv2.line döngüsü → tek polylines çağrısı.
-        # lx/rx/mx zaten [0,w-1]'e clip'li, eski döngüdeki koşullar hep True idi → çıktı aynı.
-        ptsm = np.column_stack([mx,py]).astype(np.int32)
-        cv2.polylines(bev, [ptsl], False, (0,0,255),   4)
-        cv2.polylines(bev, [ptsr], False, (0,255,255), 4)
-        cv2.polylines(bev, [ptsm], False, (0,255,0),   2)
-        return bev
+        fill = vis.copy()
+        cv2.fillPoly(fill, [np.vstack([ptsl, ptsr[::-1]])], (0,180,0))
+        vis = cv2.addWeighted(vis, 0.45, fill, 0.55, 0)
+        cv2.polylines(vis, [ptsl], False, (0,0,255),   3)
+        cv2.polylines(vis, [ptsr], False, (0,255,255), 3)
+        cv2.polylines(vis, [ptsm], False, (0,255,0),   2)
+        return vis
 
     def _draw_orig(self, result, lf, rf, w, h):
         if lf is None or rf is None: return result

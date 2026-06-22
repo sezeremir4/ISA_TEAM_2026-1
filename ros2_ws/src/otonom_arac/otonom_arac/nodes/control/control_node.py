@@ -21,6 +21,26 @@ class ControlNode(Node):
         self.declare_parameter('arduino_baudrate', 9600)
         # Temel sürüş hızı: sahada --ros-args -p base_speed:=30 ile değiştirilebilir
         self.declare_parameter('base_speed', 50)
+        # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
+        # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>
+        # steer_sign:        Direksiyon ters bağlıysa -1 yap (araç şeritten kaçıyorsa).
+        # steer_center_bias: Düz şeritte okunan sabit açıyı nötrler (örn BEV 12.5° → 12.5).
+        # steer_deadzone:    Bu açının (derece) altını 0 say — sürekli ufak çekmeyi durdurur.
+        # steer_gain:        Direksiyon kazancı; sert kırarsa düşür (0.6), yetersizse artır.
+        # steer_rate:        Komut başına maks değişim (derece) — ani sıçrama/salınımı engeller.
+        self.declare_parameter('steer_sign', 1.0)
+        self.declare_parameter('steer_center_bias', 0.0)
+        self.declare_parameter('steer_deadzone', 2.0)
+        self.declare_parameter('steer_gain', 1.0)
+        self.declare_parameter('steer_rate', 8.0)
+        self.steer_sign        = float(self.get_parameter('steer_sign').value)
+        self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
+        self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)
+        self.steer_gain        = float(self.get_parameter('steer_gain').value)
+        self.steer_rate        = float(self.get_parameter('steer_rate').value)
+        self._last_steer       = 0.0   # rate-limit için son gönderilen direksiyon
+        # Parametreler canlı değişince (ros2 param set) anında uygula
+        self.add_on_set_parameters_callback(self._on_param_change)
 
         arduino_port = self.get_parameter('arduino_port').value
         arduino_baudrate = self.get_parameter('arduino_baudrate').value
@@ -115,6 +135,9 @@ class ControlNode(Node):
             print(f'[CONTROL] Arduino: BAĞLI {arduino_port}', flush=True)
         else:
             print(f'[CONTROL] Arduino: BAĞLANAMADI {arduino_port}', flush=True)
+        print(f'[CONTROL] Direksiyon ayarı: sign={self.steer_sign} '
+              f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
+              f'gain={self.steer_gain} rate={self.steer_rate}', flush=True)
         # IMU 10s log için takip
         self._imu_aktif_logged = False
         self._imu_last_log_time = 0.0
@@ -256,16 +279,52 @@ class ControlNode(Node):
         # teensy_node doğru "CH1,CH3,CH7,CH10,PC_ACI\n" formatında gönderir.
         # self.arduino (ttyUSB11) yalnızca IMU okumak için kullanılır (imu_okuma).
 
+    def _on_param_change(self, params):
+        """ros2 param set ile canlı ayar — rebuild gerekmeden sahada tuning."""
+        from rcl_interfaces.msg import SetParametersResult
+        for p in params:
+            if p.name == 'steer_sign':        self.steer_sign = float(p.value)
+            elif p.name == 'steer_center_bias': self.steer_center_bias = float(p.value)
+            elif p.name == 'steer_deadzone':  self.steer_deadzone = float(p.value)
+            elif p.name == 'steer_gain':      self.steer_gain = float(p.value)
+            elif p.name == 'steer_rate':      self.steer_rate = float(p.value)
+            elif p.name == 'base_speed':      self.base_speed = int(p.value)
+        print(f'[CONTROL] Direksiyon ayarı güncellendi: sign={self.steer_sign} '
+              f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
+              f'gain={self.steer_gain} rate={self.steer_rate}', flush=True)
+        return SetParametersResult(successful=True)
+
     def _corrected_angle(self):
-        """Mevcut açıya mekanik direksiyon biasını uygular. None dönebilir."""
+        """Şerit açısını direksiyon komutuna çevirir. None dönebilir.
+        Sıra: yön(sign) → merkez bias nötrle → ölü bölge → kazanç → mekanik bias
+              → rate-limit → -32..+32 clamp.
+        Tüm katsayılar canlı ayarlanabilir (ros2 param set /control_node ...).
+        """
         if self.current_angle is None:
             return None
-        angle = self.current_angle
+        # 1) Yön düzeltme (direksiyon ters bağlıysa steer_sign=-1)
+        angle = self.current_angle * self.steer_sign
+        # 2) Merkez sapması: düz şeritte okunan sabit açıyı nötrle
+        angle -= self.steer_center_bias
+        # 3) Ölü bölge: küçük açıyı yok say — sürekli ufak çekme/salınım durur
+        if abs(angle) < self.steer_deadzone:
+            self._last_steer = 0.0
+            return 0
+        # 4) Kazanç
+        angle *= self.steer_gain
+        # 5) Mekanik direksiyon biası (mevcut +3 sağ / -4 sol)
         if angle < 0:
             angle -= 4
         elif angle > 0:
             angle += 3
-        return angle
+        # 6) Rate-limit: komut başına maks değişim — ani sıçrama/salınımı engeller
+        lo = self._last_steer - self.steer_rate
+        hi = self._last_steer + self.steer_rate
+        angle = max(lo, min(hi, angle))
+        # 7) Teensy PC_ACI sınırı
+        angle = max(-32.0, min(32.0, angle))
+        self._last_steer = angle
+        return int(angle)
 
     def gecis(self, yeni_state):
         """State gecisi - sayaci sifirla ve GUI'ye yayinla"""

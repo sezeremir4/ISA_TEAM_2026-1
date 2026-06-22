@@ -230,6 +230,23 @@ parametresi, default **15fps**). Şerit algılama busy-guard ile zaten ~15fps'te
 işleyemiyor; bu yüzden GUI publish path'i çoğu iterasyonda hafif kalır, kamera FPS'i geri gelir.
 Sahada: `ros2 run otonom_arac camera_node --ros-args -p lane_raw_fps:=10` ile ayarlanabilir (0=sınırsız).
 
+### ŞERİT TAKİBİ FPS DÜZELTMESİ (2026-06-20)
+
+**Belirti:** RealSense FPS çok iyi ama GUI'de şerit takibi FPS'i çok düşük.
+**Hedef:** Şerit takibi FPS'ini RealSense seviyesine çıkar; FAZ 1/2 bozulmadan.
+
+3 katmanlı çözüm (FAZ 1/2 mantığına dokunmadan):
+
+| # | Değişiklik | Dosya | Etki |
+|---|---|---|---|
+| 1 | **Ölü iş kaldırıldı:** `/lane/debug_image` hiç publish edilmiyordu ama `_draw_orig`+`_hud`+`draw_roi` her karede hesaplanıyordu (frame.copy + 480-iter çizim + warpPerspective + perspectiveTransform) | `lane_detection_node.py` | **En büyük işleme kazancı** — sıfır görsel/mantık etkisi |
+| 2 | `_draw_bev` 480-iter `cv2.line` döngüsü → tek `cv2.polylines` (çıktı birebir aynı) | `lane_detection_node.py` | BEV çizimi hızlandı |
+| 3 | `/zed/lane_raw` yayını **ayrı thread**'e taşındı + hız 15→30; GUI publish'i artık bloklanmıyor | `camera_node.py` | Giriş hızı sınırı kalktı, kamera FPS korunur |
+
+> FAZ 1 (640×360 INTER_AREA çözünürlük) ve FAZ 2 (yaşlandırma/genişlik) **aynen korundu** —
+> sadece ölü görselleştirme kaldırıldı, çizim vektörize edildi, yayın thread'i ayrıştı.
+> `lane_raw_fps` parametresi hâlâ var (DDS boğulursa düşür: `-p lane_raw_fps:=20`).
+
 ### Sıradaki (FAZ 3 — kontrol tarafı, onay bekliyor)
 - Çift smoothing gecikmesini azalt (virajda geç tepki) + `+3/-4` bias'ı ölç/mekanik kalibre et.
 - **Önce FAZ 1+2 sahada test edilmeli;** sonuca göre FAZ 3 gerekip gerekmediği belli olur.

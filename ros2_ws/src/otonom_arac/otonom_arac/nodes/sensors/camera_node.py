@@ -378,14 +378,18 @@ class CameraNode(Node):
         self._lane_buf = bytearray(640 * 360 * 3)
         self._lane_msg.data = self._lane_buf
         self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
-        # /zed/lane_raw HIZ SINIRI: GUI'ye giden /zed/image_raw publish path'ini
-        # boğmamak için. Şerit algılama busy-guard + ağır BEV işlemesi ile zaten
-        # ~15fps'ten fazlasını işleyemiyor; 30fps × 691KB publish kamera FPS'ini
-        # düşürüyordu. lane_raw_fps parametresiyle sahada ayarlanabilir (0 = sınırsız).
+        # /zed/lane_raw AYRI THREAD'de yayınlanır: ağır 640×360 resize+publish (691KB)
+        # artık GUI'ye giden /zed/image_raw publish loop'unu BLOKLAMAZ → kamera FPS
+        # yüksek kalırken şerit topic'i de yüksek hızda akabilir. lane_raw_fps ile
+        # sahada ayarlanabilir (0 = sınırsız; DDS boğulursa düşür).
         self._lane_last_pub_ns = 0
-        self.declare_parameter('lane_raw_fps', 15.0)
+        self.declare_parameter('lane_raw_fps', 30.0)
         _lane_fps = float(self.get_parameter('lane_raw_fps').value)
         self._lane_pub_interval_ns = int(1e9 / _lane_fps) if _lane_fps > 0 else 0
+        # Şerit publish'i için ayrı holder + event + thread (aşağıda başlatılır)
+        self._lane_holder = LatestFrameHolder()
+        self._zed_lane_pub_event = threading.Event()
+        self._zed_lane_pub_thread = None
 
         self._rs_msg = Image()
         self._rs_msg.encoding = 'rgb8'
@@ -423,6 +427,10 @@ class CameraNode(Node):
                 self._zed_pub_thread = threading.Thread(
                     target=self._zed_publish_loop, daemon=True, name='zed_publish')
                 self._zed_pub_thread.start()
+                # ŞERİT publish ayri thread'de — ağır 640×360 işi GUI publish'i bloklamaz
+                self._zed_lane_pub_thread = threading.Thread(
+                    target=self._zed_lane_publish_loop, daemon=True, name='zed_lane_publish')
+                self._zed_lane_pub_thread.start()
             except Exception as e:
                 self.get_logger().error(f'ZED baslatılamadı: {str(e)}')
         else:
@@ -582,28 +590,15 @@ class CameraNode(Node):
                 self.zed_publisher.publish(self._zed_msg)
                 _pub_ms = (time.monotonic() - _t0) * 1000.0
 
-                # ŞERİT ALGILAMA: tam çözünürlük 640×360 (INTER_AREA — küçültmede en kaliteli).
-                # VGA 672×376 → 640×360 hafif küçültme; detay korunur, BEV uzak alanı netleşir.
-                # HIZ SINIRI: bu ağır iş (resize + 691KB copyto + 691KB DDS publish) yalnızca
-                # lane_raw_fps hızında yapılır → GUI'nin /zed/image_raw publish'i çoğu
-                # iterasyonda hafif kalır, kamera FPS'i korunur.
+                # ŞERİT ALGILAMA: ağır 640×360 resize+publish'i AYRI THREAD'e devret.
+                # Burada sadece cvtColor'lı RGB frame'i lane holder'a koyup event veriyoruz
+                # (ucuz) → GUI'ye giden /zed/image_raw publish'i hiç bloklanmıyor.
+                # lane_raw_fps ile devretme hızı sınırlanabilir (bant kontrolü).
                 if (self._lane_pub_interval_ns == 0 or
                         capture_ns - self._lane_last_pub_ns >= self._lane_pub_interval_ns):
                     self._lane_last_pub_ns = capture_ns
-                    lane_img = cv2.resize(zed_rgb, (640, 360), interpolation=cv2.INTER_AREA)
-                    needed_l = lane_img.nbytes
-                    if len(self._lane_buf) != needed_l:
-                        self._lane_buf = bytearray(needed_l)
-                        self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
-                        self._lane_msg.height = lane_img.shape[0]
-                        self._lane_msg.width  = lane_img.shape[1]
-                        self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
-                    np.copyto(self._lane_np_view, lane_img.ravel())
-                    self._lane_msg.data = self._lane_buf
-                    self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
-                    self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000
-                    self._lane_msg.header.frame_id = 'zed_camera_link'
-                    self.zed_lane_publisher.publish(self._lane_msg)
+                    self._lane_holder.put(zed_rgb, capture_ns=capture_ns)
+                    self._zed_lane_pub_event.set()
 
                 _total_ms = (time.monotonic() - _t_total) * 1000.0
                 self._zed_pub_latency_ms = (time.monotonic_ns() - start_pub_ns) / 1e6
@@ -628,6 +623,47 @@ class CameraNode(Node):
                     self.get_logger().error(f'ZED publish hatası: {pub_err}')
             finally:
                 self._zed_cb_timer.stop()
+
+    def _zed_lane_publish_loop(self):
+        """ŞERİT publish loop — ayrı thread. _zed_lane_pub_event ile uyandırılır,
+        lane holder'dan cvtColor'lı RGB alır, 640×360'a küçültüp /zed/lane_raw yayınlar.
+        Ağır 691KB iş GUI publish loop'undan tamamen ayrıldı → kamera FPS korunur,
+        şerit topic'i yüksek hızda akabilir.
+        """
+        try:
+            import os as _os
+            _os.nice(-5)
+        except OSError:
+            pass
+        while self._running:
+            if not self._zed_lane_pub_event.wait(timeout=0.1):
+                continue
+            self._zed_lane_pub_event.clear()
+            if not self._running:
+                break
+            try:
+                rgb, _pc, capture_ns = self._lane_holder.get()
+                if rgb is None:
+                    continue
+                capture_ns = capture_ns or time.time_ns()
+                # INTER_AREA: 672×376 → 640×360 küçültmede en kaliteli (BEV uzak alan netliği)
+                lane_img = cv2.resize(rgb, (640, 360), interpolation=cv2.INTER_AREA)
+                needed_l = lane_img.nbytes
+                if len(self._lane_buf) != needed_l:
+                    self._lane_buf = bytearray(needed_l)
+                    self._lane_np_view = np.frombuffer(self._lane_buf, dtype=np.uint8)
+                    self._lane_msg.height = lane_img.shape[0]
+                    self._lane_msg.width  = lane_img.shape[1]
+                    self._lane_msg.step   = lane_img.shape[1] * lane_img.shape[2]
+                np.copyto(self._lane_np_view, lane_img.ravel())
+                self._lane_msg.data = self._lane_buf
+                self._lane_msg.header.stamp.sec = capture_ns // 1_000_000_000
+                self._lane_msg.header.stamp.nanosec = capture_ns % 1_000_000_000
+                self._lane_msg.header.frame_id = 'zed_camera_link'
+                self.zed_lane_publisher.publish(self._lane_msg)
+            except Exception as lane_err:
+                if self._running and rclpy.ok():
+                    self.get_logger().error(f'ZED lane publish hata: {lane_err}')
 
     def _rs_capture_loop(self):
         """RealSense capture loop — kendi thread'inde sürekli çalışır ve doğrudan publish eder.
@@ -700,7 +736,9 @@ class CameraNode(Node):
         """Node kapanırken thread'leri durdur."""
         self._running = False
         self._zed_pub_event.set()
-        for t in (self._zed_thread, self._zed_pub_thread, self._rs_thread):
+        self._zed_lane_pub_event.set()
+        for t in (self._zed_thread, self._zed_pub_thread,
+                  self._zed_lane_pub_thread, self._rs_thread):
             if t and t.is_alive():
                 t.join(timeout=1.0)
         if self._zed_timer is not None:

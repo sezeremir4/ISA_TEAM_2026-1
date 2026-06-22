@@ -241,14 +241,13 @@ class LaneDetection:
 
         bev_vis = self._draw_bev(bev.copy(), lf, rf)
 
-        result = self._draw_orig(frame.copy(), lf, rf, w, h)
-
         self._metrics(lf, rf)
 
-        self._hud(result, w, h)
-        self.tf.draw_roi(result)
-
-        return result, bev_vis, binary
+        # NOT (FPS): result/_draw_orig/_hud/draw_roi KALDIRILDI. /lane/debug_image hiç
+        # publish edilmiyordu (ölü iş): her karede frame.copy + 480-iterasyonluk çizim
+        # döngüsü + warpPerspective + perspectiveTransform boşa harcanıyordu. Yalnızca
+        # /lane/bev_image (bev_vis) ve /lane/angle, /lane/offset kullanılıyor.
+        return None, bev_vis, binary
 
     def _draw_bev(self, bev, lf, rf):
         if lf is None or rf is None: return bev
@@ -265,10 +264,12 @@ class LaneDetection:
         cv2.fillPoly(fill, [np.vstack([ptsl,ptsr[::-1]])], (0,180,0))
         bev = cv2.addWeighted(bev, 0.45, fill, 0.55, 0)
 
-        for i in range(1,len(py)):
-            if 0<=int(lx[i])<w: cv2.line(bev,(int(lx[i-1]),int(py[i-1])),(int(lx[i]),int(py[i])),(0,0,255),4)
-            if 0<=int(rx[i])<w: cv2.line(bev,(int(rx[i-1]),int(py[i-1])),(int(rx[i]),int(py[i])),(0,255,255),4)
-            if 0<=int(mx[i])<w: cv2.line(bev,(int(mx[i-1]),int(py[i-1])),(int(mx[i]),int(py[i])),(0,255,0),2)
+        # FPS: 480-iterasyonluk cv2.line döngüsü → tek polylines çağrısı.
+        # lx/rx/mx zaten [0,w-1]'e clip'li, eski döngüdeki koşullar hep True idi → çıktı aynı.
+        ptsm = np.column_stack([mx,py]).astype(np.int32)
+        cv2.polylines(bev, [ptsl], False, (0,0,255),   4)
+        cv2.polylines(bev, [ptsr], False, (0,255,255), 4)
+        cv2.polylines(bev, [ptsm], False, (0,255,0),   2)
         return bev
 
     def _draw_orig(self, result, lf, rf, w, h):

@@ -31,8 +31,8 @@ class ControlNode(Node):
         # steer_mech_bias:   Mekanik sürtünmeyi aşmak için deadzone çıkışına eklenen sabit.
         self.declare_parameter('steer_sign', 1.0)
         # center_bias: araba ortadayken ölçülen açıyı nötrle.
-        # Ölçüm (2026-06-23, şerit ortası, duraklı): ortalama ≈ -0.75° → bias=-1.0
-        self.declare_parameter('steer_center_bias', -1.0)
+        # Ölçüm (2026-06-23, kamera yeniden ayar sonrası, şerit ortası, duraklı): ≈ -9.2°
+        self.declare_parameter('steer_center_bias', -9.2)
         self.declare_parameter('steer_deadzone', 3.0)
         # gain=0.4: mech_bias=0 ile deadzone sınırında int(3×0.4)=1 → saf proportional
         self.declare_parameter('steer_gain', 0.4)

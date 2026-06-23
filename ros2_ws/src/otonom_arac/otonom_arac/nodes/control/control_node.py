@@ -20,7 +20,7 @@ class ControlNode(Node):
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
         # Temel sürüş hızı: sahada --ros-args -p base_speed:=119 ile değiştirilebilir
-        # Doğrudan analogWrite PWM (0-255). Manuel mod 119 ile sürüyor; eşleştirmek için 119.
+        # Manuel mod 119 PWM ile sorunsuz çalışıyor; otonom da aynı değeri kullanır.
         self.declare_parameter('base_speed', 119)
         # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
         # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>

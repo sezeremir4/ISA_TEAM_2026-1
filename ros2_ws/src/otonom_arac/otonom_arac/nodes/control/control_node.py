@@ -19,30 +19,32 @@ class ControlNode(Node):
 
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
-        # Temel sürüş hızı: sahada --ros-args -p base_speed:=30 ile değiştirilebilir
-        self.declare_parameter('base_speed', 50)
+        # Temel sürüş hızı: sahada --ros-args -p base_speed:=35 ile değiştirilebilir
+        self.declare_parameter('base_speed', 30)
         # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
         # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>
         # steer_sign:        Direksiyon ters bağlıysa -1 yap (araç şeritten kaçıyorsa).
-        # steer_center_bias: Düz şeritte okunan sabit açıyı nötrler (örn BEV 12.5° → 12.5).
+        # steer_center_bias: Düz şeritte okunan sabit açıyı nötrler.
         # steer_deadzone:    Bu açının (derece) altını 0 say — sürekli ufak çekmeyi durdurur.
-        # steer_gain:        Direksiyon kazancı; sert kırarsa düşür (0.6), yetersizse artır.
+        # steer_gain:        Direksiyon kazancı; sert kırarsa düşür, yetersizse artır.
         # steer_rate:        Komut başına maks değişim (derece) — ani sıçrama/salınımı engeller.
+        # steer_mech_bias:   Mekanik sürtünmeyi aşmak için deadzone çıkışına eklenen sabit.
         self.declare_parameter('steer_sign', 1.0)
         # center_bias: araba ortadayken ölçülen açıyı nötrle.
         # Ölçüm (2026-06-23, şerit ortası, duraklı): ortalama ≈ -0.75° → bias=-1.0
-        # corrected = raw_angle - bias = -0.75 - (-1.0) = +0.25 → deadzone içinde → düz git.
         self.declare_parameter('steer_center_bias', -1.0)
         self.declare_parameter('steer_deadzone', 2.0)
-        # gain=0.35: osilasiyon testi sonrası düşürüldü (0.7 fazla agresifti)
-        self.declare_parameter('steer_gain', 0.35)
-        # rate=2.5: komut başına maks 2.5° değişim → osilasiyon azaltmak için düşürüldü
+        # gain=0.2: mekanik bias sıçramasıyla birlikte fazla agresif olmasın diye düşürüldü
+        self.declare_parameter('steer_gain', 0.2)
         self.declare_parameter('steer_rate', 2.5)
+        # mech_bias=2: önceki hardcoded +3/-4 → aşırı düzeltmeye yol açıyordu
+        self.declare_parameter('steer_mech_bias', 2.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)
         self.steer_gain        = float(self.get_parameter('steer_gain').value)
         self.steer_rate        = float(self.get_parameter('steer_rate').value)
+        self.steer_mech_bias   = float(self.get_parameter('steer_mech_bias').value)
         self._last_steer       = 0.0   # rate-limit için son gönderilen direksiyon
         # Parametreler canlı değişince (ros2 param set) anında uygula
         self.add_on_set_parameters_callback(self._on_param_change)
@@ -293,10 +295,11 @@ class ControlNode(Node):
             elif p.name == 'steer_deadzone':  self.steer_deadzone = float(p.value)
             elif p.name == 'steer_gain':      self.steer_gain = float(p.value)
             elif p.name == 'steer_rate':      self.steer_rate = float(p.value)
+            elif p.name == 'steer_mech_bias': self.steer_mech_bias = float(p.value)
             elif p.name == 'base_speed':      self.base_speed = int(p.value)
         print(f'[CONTROL] Direksiyon ayarı güncellendi: sign={self.steer_sign} '
               f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
-              f'gain={self.steer_gain} rate={self.steer_rate}', flush=True)
+              f'gain={self.steer_gain} rate={self.steer_rate} mech={self.steer_mech_bias}', flush=True)
         return SetParametersResult(successful=True)
 
     def _corrected_angle(self):
@@ -317,11 +320,11 @@ class ControlNode(Node):
             return 0
         # 4) Kazanç
         angle *= self.steer_gain
-        # 5) Mekanik direksiyon biası (mevcut +3 sağ / -4 sol)
+        # 5) Mekanik sürtünme biası — deadzone'dan çıkınca yeterli tork için
         if angle < 0:
-            angle -= 4
+            angle -= self.steer_mech_bias
         elif angle > 0:
-            angle += 3
+            angle += self.steer_mech_bias
         # 6) Rate-limit: komut başına maks değişim — ani sıçrama/salınımı engeller
         lo = self._last_steer - self.steer_rate
         hi = self._last_steer + self.steer_rate

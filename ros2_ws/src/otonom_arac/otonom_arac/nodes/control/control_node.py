@@ -20,7 +20,7 @@ class ControlNode(Node):
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
         # Temel sürüş hızı: sahada --ros-args -p base_speed:=35 ile değiştirilebilir
-        self.declare_parameter('base_speed', 30)
+        self.declare_parameter('base_speed', 20)
         # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
         # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>
         # steer_sign:        Direksiyon ters bağlıysa -1 yap (araç şeritten kaçıyorsa).
@@ -33,12 +33,12 @@ class ControlNode(Node):
         # center_bias: araba ortadayken ölçülen açıyı nötrle.
         # Ölçüm (2026-06-23, şerit ortası, duraklı): ortalama ≈ -0.75° → bias=-1.0
         self.declare_parameter('steer_center_bias', -1.0)
-        self.declare_parameter('steer_deadzone', 2.0)
-        # gain=0.2: mekanik bias sıçramasıyla birlikte fazla agresif olmasın diye düşürüldü
-        self.declare_parameter('steer_gain', 0.2)
-        self.declare_parameter('steer_rate', 2.5)
-        # mech_bias=2: önceki hardcoded +3/-4 → aşırı düzeltmeye yol açıyordu
-        self.declare_parameter('steer_mech_bias', 2.0)
+        self.declare_parameter('steer_deadzone', 3.0)
+        # gain=0.4: mech_bias=0 ile deadzone sınırında int(3×0.4)=1 → saf proportional
+        self.declare_parameter('steer_gain', 0.4)
+        self.declare_parameter('steer_rate', 1.0)
+        # mech_bias=0: sıçrama yok, saf proportional kontrol
+        self.declare_parameter('steer_mech_bias', 0.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)

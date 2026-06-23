@@ -392,7 +392,11 @@ class CameraNode(Node):
         # yüksek kalırken şerit topic'i de yüksek hızda akabilir. lane_raw_fps ile
         # sahada ayarlanabilir (0 = sınırsız; DDS boğulursa düşür).
         self._lane_last_pub_ns = 0
-        self.declare_parameter('lane_raw_fps', 30.0)
+        # lane_raw_fps=10: BEV warp (640×360→320×240) saniyede 10 kez yapılır.
+        # 30Hz'de bu ağır işlem ZED publish thread'ini bloklayıp 400-700ms stutter
+        # yaratıyordu. 10Hz ile ana publish thread rahatlar → stutter azalır.
+        # Şerit tespiti için 10fps yeterli (dünkü test: ~2fps alıyordu).
+        self.declare_parameter('lane_raw_fps', 10.0)
         _lane_fps = float(self.get_parameter('lane_raw_fps').value)
         self._lane_pub_interval_ns = int(1e9 / _lane_fps) if _lane_fps > 0 else 0
         # Şerit publish'i için ayrı holder + event + thread (aşağıda başlatılır)

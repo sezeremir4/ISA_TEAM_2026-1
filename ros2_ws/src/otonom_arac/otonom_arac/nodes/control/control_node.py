@@ -40,13 +40,31 @@ class ControlNode(Node):
         self.declare_parameter('steer_rate', 3.0)
         # mech_bias=0: sıçrama yok, saf proportional kontrol
         self.declare_parameter('steer_mech_bias', 0.0)
+        # steer_kd: TÜREV (sönümleme) kazancı — AŞIM (overshoot) önler.
+        # Araç şeride yaklaşırken hata hızla azalır; bu terim direksiyonu erken geri
+        # çeker, böylece teker "tam kırıp şeridi geçme" davranışı yumuşar.
+        # 0.0 = kapalı (saf P, eski davranış). Sahada: ros2 param set /control_node
+        #   steer_kd 0.15  → aşım sürerse 0.25-0.4'e çıkar; titrerse düşür.
+        self.declare_parameter('steer_kd', 0.0)
+        # steer_max: ŞERİT TAKİBİNDE tekerin kırabileceği MUTLAK üst sınır (derece).
+        # "Sol şeridi görünce tam sağa kırıp sağ şeridi kaçırma" sorununu kökten keser:
+        # kazanç ne olursa olsun lane-following kırışı bu değeri AŞAMAZ → hep hafif kalır.
+        # 32 = sınırsız (Teensy PC_ACI tavanı). Sahada: ros2 param set /control_node
+        #   steer_max 15  → teker en fazla ~15° kırar, sonra ortalar.
+        # NOT: kavşak/tabela dönüşleri (sag_don, girilmez_sol vb.) bu sınırdan etkilenmez,
+        #      onlar ayrı state'lerde sabit değerle sürülür.
+        self.declare_parameter('steer_max', 32.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)
         self.steer_gain        = float(self.get_parameter('steer_gain').value)
         self.steer_rate        = float(self.get_parameter('steer_rate').value)
         self.steer_mech_bias   = float(self.get_parameter('steer_mech_bias').value)
+        self.steer_kd          = float(self.get_parameter('steer_kd').value)
+        self.steer_max         = float(self.get_parameter('steer_max').value)
         self._last_steer       = 0.0   # rate-limit için son gönderilen direksiyon
+        self._last_err         = 0.0   # türev için son hata (bias düzeltilmiş, kazanç öncesi)
+        self._last_err_time    = None  # türev için son zaman damgası
         # Parametreler canlı değişince (ros2 param set) anında uygula
         self.add_on_set_parameters_callback(self._on_param_change)
 
@@ -297,17 +315,24 @@ class ControlNode(Node):
             elif p.name == 'steer_gain':      self.steer_gain = float(p.value)
             elif p.name == 'steer_rate':      self.steer_rate = float(p.value)
             elif p.name == 'steer_mech_bias': self.steer_mech_bias = float(p.value)
+            elif p.name == 'steer_kd':        self.steer_kd = float(p.value)
+            elif p.name == 'steer_max':       self.steer_max = float(p.value)
             elif p.name == 'base_speed':      self.base_speed = int(p.value)
         print(f'[CONTROL] Direksiyon ayarı güncellendi: sign={self.steer_sign} '
               f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
-              f'gain={self.steer_gain} rate={self.steer_rate} mech={self.steer_mech_bias}', flush=True)
+              f'gain={self.steer_gain} rate={self.steer_rate} mech={self.steer_mech_bias} '
+              f'kd={self.steer_kd} max={self.steer_max}', flush=True)
         return SetParametersResult(successful=True)
 
     def _corrected_angle(self):
         """Şerit açısını direksiyon komutuna çevirir. None dönebilir.
-        Sıra: yön(sign) → merkez bias nötrle → ölü bölge → kazanç → mekanik bias
-              → rate-limit → -32..+32 clamp.
+        Sıra: yön(sign) → merkez bias nötrle → ölü bölge → P kazanç + D sönümleme
+              → mekanik bias → rate-limit → -32..+32 clamp.
         Tüm katsayılar canlı ayarlanabilir (ros2 param set /control_node ...).
+
+        AŞIM (overshoot) NOTU: kontrol yalnızca aracın o anki şeride uzaklığına (hata)
+        tepki verir; öngörüsü yoktur. steer_kd türev terimi, hata hızla azalırken
+        direksiyonu erken geri çekerek "tam kırıp şeridi geçme" davranışını yumuşatır.
         """
         if self.current_angle is None:
             return None
@@ -318,22 +343,36 @@ class ControlNode(Node):
         # 3) Ölü bölge: küçük açıyı yok say — sürekli ufak çekme/salınım durur
         if abs(angle) < self.steer_deadzone:
             self._last_steer = 0.0
+            self._last_err = 0.0
+            self._last_err_time = None   # deadzone'dan çıkışta türev sıçramasını önle
             return 0
-        # 4) Kazanç
-        angle *= self.steer_gain
+        # err = bias düzeltilmiş ham hata (derece, kazanç öncesi) — P ve D için ortak girdi
+        err = angle
+        # 4) P (oransal) kazanç
+        out = err * self.steer_gain
+        # 4b) D (türev) sönümleme: hata değişim hızına göre erken fren → aşımı azaltır
+        now = time.time()
+        if self.steer_kd != 0.0 and self._last_err_time is not None:
+            dt = now - self._last_err_time
+            if dt > 1e-3:
+                d_err = (err - self._last_err) / dt   # derece/sn
+                out += self.steer_kd * d_err
+        self._last_err = err
+        self._last_err_time = now
         # 5) Mekanik sürtünme biası — deadzone'dan çıkınca yeterli tork için
-        if angle < 0:
-            angle -= self.steer_mech_bias
-        elif angle > 0:
-            angle += self.steer_mech_bias
+        if out < 0:
+            out -= self.steer_mech_bias
+        elif out > 0:
+            out += self.steer_mech_bias
         # 6) Rate-limit: komut başına maks değişim — ani sıçrama/salınımı engeller
         lo = self._last_steer - self.steer_rate
         hi = self._last_steer + self.steer_rate
-        angle = max(lo, min(hi, angle))
-        # 7) Teensy PC_ACI sınırı
-        angle = max(-32.0, min(32.0, angle))
-        self._last_steer = angle
-        return int(angle)
+        out = max(lo, min(hi, out))
+        # 7) Üst sınır: steer_max (şerit takibinde "tam kırma" yasağı) + Teensy PC_ACI tavanı
+        limit = min(32.0, self.steer_max)
+        out = max(-limit, min(limit, out))
+        self._last_steer = out
+        return int(out)
 
     def gecis(self, yeni_state):
         """State gecisi - sayaci sifirla ve GUI'ye yayinla"""

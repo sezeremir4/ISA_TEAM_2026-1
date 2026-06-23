@@ -36,7 +36,7 @@ if ROS2_AVAILABLE:
             super().__init__('teensy_node')
 
             self.declare_parameter('teensy_port',     '/dev/teensy_ana')
-            self.declare_parameter('teensy_baudrate', 9600)
+            self.declare_parameter('teensy_baudrate', 115200)
             teensy_port     = self.get_parameter('teensy_port').value
             teensy_baudrate = self.get_parameter('teensy_baudrate').value
 

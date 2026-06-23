@@ -36,7 +36,7 @@ class ControlNode(Node):
         self.declare_parameter('steer_deadzone', 3.0)
         # gain=0.4: mech_bias=0 ile deadzone sınırında int(3×0.4)=1 → saf proportional
         self.declare_parameter('steer_gain', 0.4)
-        self.declare_parameter('steer_rate', 1.0)
+        self.declare_parameter('steer_rate', 3.0)
         # mech_bias=0: sıçrama yok, saf proportional kontrol
         self.declare_parameter('steer_mech_bias', 0.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)

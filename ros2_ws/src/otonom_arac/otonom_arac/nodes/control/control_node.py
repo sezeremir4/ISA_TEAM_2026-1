@@ -46,6 +46,14 @@ class ControlNode(Node):
         # 0.0 = kapalı (saf P, eski davranış). Sahada: ros2 param set /control_node
         #   steer_kd 0.15  → aşım sürerse 0.25-0.4'e çıkar; titrerse düşür.
         self.declare_parameter('steer_kd', 0.0)
+        # steer_max: ŞERİT TAKİBİNDE tekerin kırabileceği MUTLAK üst sınır (derece).
+        # "Sol şeridi görünce tam sağa kırıp sağ şeridi kaçırma" sorununu kökten keser:
+        # kazanç ne olursa olsun lane-following kırışı bu değeri AŞAMAZ → hep hafif kalır.
+        # 32 = sınırsız (Teensy PC_ACI tavanı). Sahada: ros2 param set /control_node
+        #   steer_max 15  → teker en fazla ~15° kırar, sonra ortalar.
+        # NOT: kavşak/tabela dönüşleri (sag_don, girilmez_sol vb.) bu sınırdan etkilenmez,
+        #      onlar ayrı state'lerde sabit değerle sürülür.
+        self.declare_parameter('steer_max', 32.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)
@@ -53,6 +61,7 @@ class ControlNode(Node):
         self.steer_rate        = float(self.get_parameter('steer_rate').value)
         self.steer_mech_bias   = float(self.get_parameter('steer_mech_bias').value)
         self.steer_kd          = float(self.get_parameter('steer_kd').value)
+        self.steer_max         = float(self.get_parameter('steer_max').value)
         self._last_steer       = 0.0   # rate-limit için son gönderilen direksiyon
         self._last_err         = 0.0   # türev için son hata (bias düzeltilmiş, kazanç öncesi)
         self._last_err_time    = None  # türev için son zaman damgası
@@ -307,11 +316,12 @@ class ControlNode(Node):
             elif p.name == 'steer_rate':      self.steer_rate = float(p.value)
             elif p.name == 'steer_mech_bias': self.steer_mech_bias = float(p.value)
             elif p.name == 'steer_kd':        self.steer_kd = float(p.value)
+            elif p.name == 'steer_max':       self.steer_max = float(p.value)
             elif p.name == 'base_speed':      self.base_speed = int(p.value)
         print(f'[CONTROL] Direksiyon ayarı güncellendi: sign={self.steer_sign} '
               f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
               f'gain={self.steer_gain} rate={self.steer_rate} mech={self.steer_mech_bias} '
-              f'kd={self.steer_kd}', flush=True)
+              f'kd={self.steer_kd} max={self.steer_max}', flush=True)
         return SetParametersResult(successful=True)
 
     def _corrected_angle(self):
@@ -358,8 +368,9 @@ class ControlNode(Node):
         lo = self._last_steer - self.steer_rate
         hi = self._last_steer + self.steer_rate
         out = max(lo, min(hi, out))
-        # 7) Teensy PC_ACI sınırı
-        out = max(-32.0, min(32.0, out))
+        # 7) Üst sınır: steer_max (şerit takibinde "tam kırma" yasağı) + Teensy PC_ACI tavanı
+        limit = min(32.0, self.steer_max)
+        out = max(-limit, min(limit, out))
         self._last_steer = out
         return int(out)
 

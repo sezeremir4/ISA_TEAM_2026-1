@@ -19,8 +19,9 @@ class ControlNode(Node):
 
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
-        # Temel sürüş hızı: sahada --ros-args -p base_speed:=35 ile değiştirilebilir
-        self.declare_parameter('base_speed', 20)
+        # Temel sürüş hızı: sahada --ros-args -p base_speed:=60 ile değiştirilebilir
+        # Doğrudan analogWrite PWM (0-255). <50 → motor stiction'ı yenemez.
+        self.declare_parameter('base_speed', 60)
         # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
         # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>
         # steer_sign:        Direksiyon ters bağlıysa -1 yap (araç şeritten kaçıyorsa).

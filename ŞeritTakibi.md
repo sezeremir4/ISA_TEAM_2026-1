@@ -93,21 +93,76 @@ ZED Kamera (672x376)
 
 Sırayla, her biri bağımsız test edilebilir. **En yüksek etki / en düşük risk yukarıda.**
 
-| # | Değişiklik | Neden | Beklenen Etki | Risk | Konum |
-|---|-----------|-------|---------------|------|-------|
-| **1** | **D-terimini aç**: `steer_kd` 0.0 → 0.15–0.25 | Saf P sistemde overshoot sönümlemesi yok | Salınım belirgin azalır | Çok yüksek D titreşim yapar | `control_node.py:48,63,355-359` |
-| **2** | **Çift EMA'yı tekle**: polinom EMA α 0.15→0.30 *veya* açı EMA `_a` 0.25→0.40 | İki düşük-geçişli filtre zinciri faz gecikmesini katlıyor | Tepki ~400ms hızlanır | Çok agresif → gürültü geçer | `lane_detection_node.py:196,206` ve `254` |
-| **3** | **rate-limit'i gevşet**: 3°/döngü → 5–6°/döngü | Keskin virajda komuta yetişemiyor | Viraj tepkisi düzelir | Çok gevşek → sert kırma | `control_node.py:40,368-370` |
-| **4** | **Şerit kaybında merkezi sıfıra çek**: `raw_k=_sk` yerine kademeli 0'a sönümle | Şerit yokken son eğik komut sürüyor → drift | "Şerit kaçırma" durur, düz gider | — | `lane_detection_node.py:353-354` |
-| **5** | **width gating üst sınırı**: 310 → 360–400 | Virajda alt-satır genişliği 310'u aşınca iki şerit birden reddediliyor | Virajda ani şerit kaybı önlenir | Çok geniş → çapraz fit | `lane_detection_node.py:243-244` |
-| **6** | **max_miss düşür**: 6 → 3 | Şerit gerçekte kaybolunca 600ms bayat polinom | Fallback geçişi erken/yumuşak | Çok düşük → kesik çizgi kopar | `lane_detection_node.py:143` |
-| **7** | **gain/deadzone dengesi**: deadzone 3→2, gain 0.4→0.5 | İkisi birlikte under-steer (dış şeride kaçma) | Merkeze dönüş güçlenir | Çok yüksek → overshoot | `control_node.py:37,39` |
-| **8** | **warp borderMode ekle** (`BORDER_CONSTANT`) | Trapez dışı siyah alanlar Canny'de sahte kenar | Kenar yanlış-tespiti azalır | — | `camera_node.py:667-668` |
-| **9** | **BEV asimetri biası telafisi**: src trapezini ~+2.75px sağa kaydır *veya* `steer_center_bias` ile dengele | Araç merkezdeyken sistematik -2.75px sola offset | Düz şeritte tek-yön çekme biter | Yanlış yön → kötüleşir | `camera_node.py:320-321` |
+| # | Değişiklik | Neden | Beklenen Etki | Risk | Konum | Durum |
+|---|-----------|-------|---------------|------|-------|-------|
+| **1** | **Polinom EMA α**: 0.15 → 0.30 | İki EMA zinciri faz gecikmesini katlıyor | Tepki ~0.7 sn'ye iner (eskiden ~1.3 sn) | Gürültü biraz artar | `lane_detection_node.py:240-247` | ✅ **YAPILDI** (2026-06-25) |
+| **2** | **D-terimini aç**: `steer_kd` 0.0 → 0.20 | Saf P sistemde overshoot sönümlemesi yok | Salınım belirgin azalır | Çok yüksek D titreşim yapar | `control_node.py:48` | ✅ **YAPILDI** (2026-06-25) |
+| **3** | **rate-limit'i gevşet**: `steer_rate` 3.0 → 5.0°/döngü | Keskin virajda komuta yetişemiyor | Viraj tepkisi düzelir | Çok gevşek → sert kırma | `control_node.py:40` | ✅ **YAPILDI** (2026-06-25) |
+| **4** | **Şerit kaybında `raw_k = 0.0`**: `raw_k=_sk` kaldırıldı | Şerit yokken son eğik komut donuyor → drift | EMA ile kademeli sönümleme, drift durur | — | `lane_detection_node.py:358` | ✅ **YAPILDI** (2026-06-25) |
+| **5** | **width_max**: 310 → 360 px (`620*s` → `720*s`) | Virajda genişlik 310'u aşınca iki şerit birden reddediliyor | Virajda ani çift şerit kaybı önlenir | Çok geniş → çapraz fit | `lane_detection_node.py:244` | ✅ **YAPILDI** (2026-06-25) |
+| **6** | **max_miss düşür**: 6 → 3 | Şerit gerçekte kaybolunca 600ms bayat polinom | Fallback geçişi erken/yumuşak | Çok düşük → kesik çizgi kopar | `lane_detection_node.py:143` | ⏳ **SAHADA TEST** |
+| **7** | **gain/deadzone dengesi**: deadzone 3→2, gain 0.4→0.5 | İkisi birlikte under-steer (dış şeride kaçma) | Merkeze dönüş güçlenir | Çok yüksek → overshoot | `control_node.py:37,39` | ⏳ **SAHADA TEST** |
+| **8** | **warp borderMode ekle** (`BORDER_CONSTANT`) | Trapez dışı siyah alanlar Canny'de sahte kenar | Kenar yanlış-tespiti azalır | — | `camera_node.py:667-668` | ⏳ **SAHADA TEST** |
+| **9** | **BEV asimetri biası telafisi**: `steer_center_bias` artır veya src trapezini +2.75px sağa kaydır | Araç merkezdeyken sistematik -2.75px sola offset | Düz şeritte tek-yön çekme biter | Yanlış yön → kötüleşir | `camera_node.py:320-321` | ⏳ **SAHADA TEST** |
 
 > ### ⚡ Test Stratejisi
-> Hepsini aynı anda yapma. **1 → 2 → 3** sırasıyla dene, her birinden sonra kısa tur at.
-> **Salınımın ~%80'i bu üçüyle çözülür.** Çözülmezse 4–7'ye geç.
+> ADIM 1–5 **build edilerek** uygulandı. Yarın sahada tek seferde test edilecek.
+> ADIM 6–9 sahada **gözleme göre** uygulanacak — önce sonuçları gör, sonra gereken adıma geç.
+
+---
+
+## 3a. Uygulanan Değişiklikler (2026-06-25)
+
+### Değişen Dosyalar
+
+**`lane_detection_node.py`**
+- Satır 246: `alpha=0.30` eklendi (SlidingWindowFitter'a açık geçildi, eski default 0.15'ti)
+- Satır 358: `raw_k = self._sk` → `raw_k = 0.0` (şerit yokken kademeli sönümleme)
+- Satır 244: `width_max= int(round(620 * s))` → `int(round(720 * s))` (310→360 px)
+
+**`control_node.py`**
+- Satır 48: `steer_kd` default 0.0 → 0.20 (D-term aktif)
+- Satır 40: `steer_rate` default 3.0 → 5.0 (rate-limit gevşetildi)
+
+### Yarın Sahaya Gitmeden Önce
+```bash
+cd ~/ISA_TEAM_2026/ros2_ws
+colcon build --packages-select otonom_arac
+```
+
+### Yarın Sahada ADIM 6–9 Sırası
+
+```
+İlk tur gözlemi → hangi soruna göre devam:
+
+Salınım azaldı ama hâlâ var    → ADIM 6 (max_miss, canlı: sadece kod değişikliği + build)
+Under-steer / merkeze dönememe → ADIM 7 (canlı: ros2 param set, build gerekmez)
+BEV kenarında sahte şerit       → ADIM 8 (build gerekir)
+Düz şeritte tek yöne çekme     → ADIM 9 (önce ros2 param set, sonra gerekirse build)
+```
+
+**ADIM 6 — Canlı test komutu (build gerekir):**
+`lane_detection_node.py:143` — `max_miss=6` → `max_miss=3`
+Dikkat: kesik çizgi varsa önce 4 dene.
+
+**ADIM 7 — Build gerekmez, canlı:**
+```bash
+ros2 param set /control_node steer_gain 0.45    # önce bu
+ros2 param set /control_node steer_deadzone 2.0
+# İyiyse → gain 0.5'e çıkar
+```
+
+**ADIM 8 — Build gerekir:**
+`camera_node.py:667-668` — `warpPerspective` çağrısına ekle:
+`borderMode=cv2.BORDER_CONSTANT, borderValue=0`
+Önce `/lane/bev_image` topic'ini `rqt_image_view` ile kontrol et: kenar bozukluğu var mı?
+
+**ADIM 9 — Önce canlı dene, build gerekmez:**
+```bash
+ros2 param set /control_node steer_center_bias 4.65
+# (mevcut 1.9 + ~2.75px bias)
+# İyi değilse 3.5 dene, sonra gerekirse camera_node'da kalibrasyon
+```
 
 ---
 
@@ -115,17 +170,18 @@ Sırayla, her biri bağımsız test edilebilir. **En yüksek etki / en düşük 
 
 Sahada hızlı referans:
 
-| Parametre | Dosya:satır | Mevcut | Önerilen | Artırınca | Azaltınca |
-|-----------|-------------|--------|----------|-----------|-----------|
-| `steer_kd` (D) | control_node.py:48 | 0.0 | **0.2** | Daha çok sönümleme (titreyebilir) | Overshoot artar |
-| polinom EMA α | lane_detection_node.py:196,206 | 0.15 | **0.30** | Hızlı/gürültülü | Yavaş/gecikmeli |
-| açı EMA `_a` | lane_detection_node.py:254 | 0.25 | 0.25–0.40 | Hızlı tepki | Yumuşak/gecikmeli |
-| rate-limit | control_node.py:40 | 3.0 | **5.0** | Sert kırmaya izin | Tepki gecikir |
-| `steer_gain` (P) | control_node.py:39 | 0.4 | 0.4–0.5 | Güçlü/overshoot | Zayıf/under-steer |
-| `steer_deadzone` | control_node.py:37 | 3.0 | 2.0 | Merkezde sakin/ölü | Mikro-salınım |
-| `max_miss` | lane_detection_node.py:143 | 6 | 3 | Uzun köprü/drift | Kesik çizgi kopar |
-| width_max | lane_detection_node.py:244 | 310 | 360 | Virajı kabul | Sıkı/red |
-| `steer_center_bias` | control_node.py:36 | 1.9 | (polariteyi kontrol et) | Merkez sağa | Merkez sola |
+| Parametre | Dosya:satır | Eski | **Güncel** | Artırınca | Azaltınca |
+|-----------|-------------|------|-----------|-----------|-----------|
+| polinom EMA α | lane_detection_node.py:246 | 0.15 | ✅ **0.30** | Hızlı/gürültülü | Yavaş/gecikmeli |
+| `steer_kd` (D) | control_node.py:48 | 0.0 | ✅ **0.20** | Daha çok sönümleme (titreyebilir) | Overshoot artar |
+| `steer_rate` | control_node.py:40 | 3.0 | ✅ **5.0** | Sert kırmaya izin | Tepki gecikir |
+| şerit yok `raw_k` | lane_detection_node.py:358 | `_sk` (dondur) | ✅ **0.0** (sönümle) | — | — |
+| `width_max` | lane_detection_node.py:244 | 310 px | ✅ **360 px** | Virajı kabul | Sıkı/red |
+| `max_miss` | lane_detection_node.py:143 | 6 | ⏳ **3** (sahada) | Uzun köprü/drift | Kesik çizgi kopar |
+| `steer_gain` (P) | control_node.py:39 | 0.4 | ⏳ **0.45–0.5** (sahada) | Güçlü/overshoot | Zayıf/under-steer |
+| `steer_deadzone` | control_node.py:37 | 3.0 | ⏳ **2.0** (sahada) | Merkezde sakin/ölü | Mikro-salınım |
+| `steer_center_bias` | control_node.py:36 | 1.9 | ⏳ **~4.65** (sahada) | Merkez sağa | Merkez sola |
+| açı EMA `_a` | lane_detection_node.py:254 | 0.25 | değişmedi | Hızlı tepki | Yumuşak/gecikmeli |
 
 ---
 

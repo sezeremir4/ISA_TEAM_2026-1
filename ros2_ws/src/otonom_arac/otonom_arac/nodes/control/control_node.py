@@ -37,7 +37,7 @@ class ControlNode(Node):
         self.declare_parameter('steer_deadzone', 3.0)
         # gain=0.4: mech_bias=0 ile deadzone sınırında int(3×0.4)=1 → saf proportional
         self.declare_parameter('steer_gain', 0.4)
-        self.declare_parameter('steer_rate', 3.0)
+        self.declare_parameter('steer_rate', 5.0)
         # mech_bias=0: sıçrama yok, saf proportional kontrol
         self.declare_parameter('steer_mech_bias', 0.0)
         # steer_kd: TÜREV (sönümleme) kazancı — AŞIM (overshoot) önler.
@@ -45,7 +45,7 @@ class ControlNode(Node):
         # çeker, böylece teker "tam kırıp şeridi geçme" davranışı yumuşar.
         # 0.0 = kapalı (saf P, eski davranış). Sahada: ros2 param set /control_node
         #   steer_kd 0.15  → aşım sürerse 0.25-0.4'e çıkar; titrerse düşür.
-        self.declare_parameter('steer_kd', 0.0)
+        self.declare_parameter('steer_kd', 0.20)
         # steer_max: ŞERİT TAKİBİNDE tekerin kırabileceği MUTLAK üst sınır (derece).
         # "Sol şeridi görünce tam sağa kırıp sağ şeridi kaçırma" sorununu kökten keser:
         # kazanç ne olursa olsun lane-following kırışı bu değeri AŞAMAZ → hep hafif kalır.

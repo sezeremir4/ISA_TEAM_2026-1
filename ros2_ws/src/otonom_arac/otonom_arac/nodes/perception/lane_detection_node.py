@@ -241,8 +241,9 @@ class LaneDetection:
             margin   = max(20, int(round(80  * s))),
             min_pix  = max(10, int(round(40  * s))),
             width_min= max(60, int(round(200 * s))),
-            width_max= int(round(620 * s)),
+            width_max= int(round(720 * s)),
             poly_min = max(50, int(round(150 * s))),
+            alpha    = 0.30,
         )
         self._sk = self._sa = 0.0
         # ADIM 1: şerit merkez çizgisinin YÖN (heading) açısı — EMA ile düzleştirilmiş.
@@ -354,7 +355,7 @@ class LaneDetection:
             half  = (self.swf._last_lane_width or (bw - 2*self.tf.margin)) / 2.0
             raw_k = (np.polyval(rf, y) - half) - bw/2
         else:
-            raw_k = self._sk
+            raw_k = 0.0
         raw_a = math.atan(raw_k/bh)*180/math.pi if bh else 0.0
 
         # ── ADIM 1: GERÇEK YÖN (heading) ──

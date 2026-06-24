@@ -54,6 +54,11 @@ class ControlNode(Node):
         # NOT: kavşak/tabela dönüşleri (sag_don, girilmez_sol vb.) bu sınırdan etkilenmez,
         #      onlar ayrı state'lerde sabit değerle sürülür.
         self.declare_parameter('steer_max', 32.0)
+        # steer_kh: YÖN (heading) sönümleme kazancı — ADIM 3.
+        # Araba merkeze doğru dönerken heading pozitif → komuttan çıkarılınca
+        # aşımı önceden keser (phase-lead). 0.0 = kapalı. Sahada: 0.15 ile başla.
+        # ros2 param set /control_node steer_kh 0.15
+        self.declare_parameter('steer_kh', 0.0)
         self.steer_sign        = float(self.get_parameter('steer_sign').value)
         self.steer_center_bias = float(self.get_parameter('steer_center_bias').value)
         self.steer_deadzone    = float(self.get_parameter('steer_deadzone').value)
@@ -62,6 +67,7 @@ class ControlNode(Node):
         self.steer_mech_bias   = float(self.get_parameter('steer_mech_bias').value)
         self.steer_kd          = float(self.get_parameter('steer_kd').value)
         self.steer_max         = float(self.get_parameter('steer_max').value)
+        self.steer_kh          = float(self.get_parameter('steer_kh').value)
         self._last_steer       = 0.0   # rate-limit için son gönderilen direksiyon
         self._last_err         = 0.0   # türev için son hata (bias düzeltilmiş, kazanç öncesi)
         self._last_err_time    = None  # türev için son zaman damgası
@@ -76,6 +82,9 @@ class ControlNode(Node):
             Float32, '/lane/angle', self.lane_angle_callback, 10)
         self.lane_offset_sub = self.create_subscription(
             Float32, '/lane/offset', self.lane_offset_callback, 10)
+        # ADIM 3: yön (heading) sinyali — salınım sönümleme için
+        self.lane_heading_sub = self.create_subscription(
+            Float32, '/lane/heading', self.lane_heading_callback, 10)
         self.detection_sub = self.create_subscription(
             String, '/detection/objects', self.detection_callback, 10)
         self.detection_distance_sub = self.create_subscription(
@@ -103,6 +112,7 @@ class ControlNode(Node):
 
         self.current_angle = None
         self.current_offset = None
+        self.current_heading = None   # ADIM 3: /lane/heading
         self.current_tabela = None
         self.tabela_distance = 0.0
         self.engel_durumu = 0
@@ -218,6 +228,9 @@ class ControlNode(Node):
     def lane_offset_callback(self, msg):
         self.current_offset = msg.data
 
+    def lane_heading_callback(self, msg):
+        self.current_heading = float(msg.data)
+
     def detection_callback(self, msg):
         self.current_tabela = msg.data if msg.data != "None" else None
         # TERMINAL: detection zaman güncelle
@@ -317,11 +330,12 @@ class ControlNode(Node):
             elif p.name == 'steer_mech_bias': self.steer_mech_bias = float(p.value)
             elif p.name == 'steer_kd':        self.steer_kd = float(p.value)
             elif p.name == 'steer_max':       self.steer_max = float(p.value)
+            elif p.name == 'steer_kh':        self.steer_kh = float(p.value)
             elif p.name == 'base_speed':      self.base_speed = int(p.value)
         print(f'[CONTROL] Direksiyon ayarı güncellendi: sign={self.steer_sign} '
               f'bias={self.steer_center_bias} deadzone={self.steer_deadzone} '
               f'gain={self.steer_gain} rate={self.steer_rate} mech={self.steer_mech_bias} '
-              f'kd={self.steer_kd} max={self.steer_max}', flush=True)
+              f'kd={self.steer_kd} max={self.steer_max} kh={self.steer_kh}', flush=True)
         return SetParametersResult(successful=True)
 
     def _corrected_angle(self):
@@ -350,6 +364,11 @@ class ControlNode(Node):
         err = angle
         # 4) P (oransal) kazanç
         out = err * self.steer_gain
+        # 4c) ADIM 3 — Heading sönümleme: araba merkeze dönerken heading pozitif oluyor;
+        # bu terimi çıkarmak komutu erken düşürüp aşımı (overshoot) önler.
+        # steer_kh=0 ise (varsayılan) etki yok; ros2 param set ile canlı açılır.
+        if self.steer_kh != 0.0 and self.current_heading is not None:
+            out -= self.steer_kh * self.current_heading
         # 4b) D (türev) sönümleme: hata değişim hızına göre erken fren → aşımı azaltır
         now = time.time()
         if self.steer_kd != 0.0 and self._last_err_time is not None:

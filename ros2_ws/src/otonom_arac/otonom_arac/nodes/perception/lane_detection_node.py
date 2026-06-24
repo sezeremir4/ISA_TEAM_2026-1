@@ -245,6 +245,9 @@ class LaneDetection:
             poly_min = max(50, int(round(150 * s))),
         )
         self._sk = self._sa = 0.0
+        # ADIM 1: şerit merkez çizgisinin YÖN (heading) açısı — EMA ile düzleştirilmiş.
+        # raw_a (kayma türevi) ile karıştırma: _sh gerçek yön, salınımı söndürmek için.
+        self._sh = 0.0
         # α=0.25: açı EMA filtresi — önceki 0.50 çok hızlıydı, kare başına %50 ağırlık
         # verince BEV gürültüsü filtrelenemeden geçiyordu. 0.25 ile salınım bastırılır,
         # tepki süresi (1/α frame) ≈ 4 kare (14fps'de ~280ms) — direksiyon için yeterli.
@@ -353,8 +356,35 @@ class LaneDetection:
         else:
             raw_k = self._sk
         raw_a = math.atan(raw_k/bh)*180/math.pi if bh else 0.0
+
+        # ── ADIM 1: GERÇEK YÖN (heading) ──
+        # Şerit merkez çizgisinin yön açısı: yakın (alt) ve ileri (üst) iki nokta
+        # arası vektörün dikeyden sapması. raw_a SADECE kaymadan türetilmiş sahte
+        # açıdır; bu ise aracın şeride paralel mi çapraz mı gittiğini söyler.
+        #   dx>0 (ileri gidince merkez sağa kayıyor) → +heading → şerit sağa dönüyor.
+        # Tek şeritte o şeridin kendi eğimi merkez eğimine eşittir (paralel kabulü).
+        y_near = bh - 1
+        y_far  = bh * 0.4              # ileri bakış noktası (BEV'in üst tarafı = uzak)
+        def _midx(yy):
+            if lf is not None and rf is not None:
+                return (np.polyval(lf, yy) + np.polyval(rf, yy)) / 2.0
+            elif lf is not None:
+                return np.polyval(lf, yy)
+            elif rf is not None:
+                return np.polyval(rf, yy)
+            return None
+        mx_near = _midx(y_near)
+        mx_far  = _midx(y_far)
+        if mx_near is not None and mx_far is not None:
+            dx = float(mx_far - mx_near)
+            dy = float(y_near - y_far)        # > 0 (yukarı = ileri)
+            raw_h = math.atan2(dx, dy)*180/math.pi if dy > 1e-6 else self._sh
+        else:
+            raw_h = self._sh                  # şerit yok → son heading'i koru
+
         self._sk = self._a*raw_k + (1-self._a)*self._sk
         self._sa = self._a*raw_a + (1-self._a)*self._sa
+        self._sh = self._a*raw_h + (1-self._a)*self._sh
         self.lane_position = 0 if abs(self._sk)<self._pos_thresh else (-1 if self._sk<0 else 1)
 
     def _hud(self, frame, w, h):
@@ -372,6 +402,8 @@ class LaneDetection:
     def smooth_kayma(self): return self._sk
     @property
     def smooth_aci(self):   return self._sa
+    @property
+    def smooth_heading(self): return self._sh   # ADIM 1: gerçek yön açısı
 
 
 # Todo: ROS2 NODE  (rclpy mevcut ise)
@@ -409,6 +441,8 @@ def _ros_node_class():
                 self.sub     = self.create_subscription(Image,'/zed/bev_raw',self.cb,_IMAGE_QOS)
                 self.p_angle = self.create_publisher(Float32,'/lane/angle',10)
                 self.p_off   = self.create_publisher(Float32,'/lane/offset',10)
+                # ADIM 1: gerçek yön (heading) açısı — kontrol ADIM 3'te kullanacak.
+                self.p_head  = self.create_publisher(Float32,'/lane/heading',10)
                 self.p_debug = self.create_publisher(Image,'/lane/debug_image',10)
                 self.p_bev   = self.create_publisher(Image,'/lane/bev_image',_IMAGE_QOS)
                 # BEV detection çözünürlüğü (FPS knobu): düşür → daha hızlı işleme.
@@ -518,6 +552,7 @@ def _ros_node_class():
                         _fps = self._lane_fps_count / _elapsed if _elapsed > 0 else 0.0
                         print(
                             f'[LANE] \u2713 İşleme FPS={_fps:.1f} | açı={self.det.smooth_aci:.1f}° | '
+                            f'heading={self.det.smooth_heading:.1f}° | '
                             f'offset={self.det.smooth_kayma:.1f} | '
                             f'eşik={self.det.wd._bt_smooth:.0f}',
                             flush=True)
@@ -549,6 +584,10 @@ def _ros_node_class():
                     o = Float32()
                     o.data = float(self.det.smooth_kayma)
                     self.p_off.publish(o)
+                    # ADIM 1: gerçek yön açısını yayınla (kontrol ADIM 3'te kullanacak)
+                    hd = Float32()
+                    hd.data = float(self.det.smooth_heading)
+                    self.p_head.publish(hd)
                 except Exception as e:
                     self.get_logger().error(str(e))
 

@@ -79,7 +79,7 @@ def generate_launch_description():
             output='screen',
             emulate_tty=True,
             additional_env={
-                'DISPLAY': os.environ.get('DISPLAY', ':0'),
+                'DISPLAY': os.environ.get('DISPLAY', ':1'),
                 'QT_X11_NO_MITSHM': '1',
             },
         ),

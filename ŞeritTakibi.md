@@ -510,4 +510,5 @@ Analiz
 → Test Kanıtı
 → Sonraki Adım
 
+
 Bu zincirin herhangi bir halkası eksikse değişiklik tamamlanmış kabul edilmeyecektir.

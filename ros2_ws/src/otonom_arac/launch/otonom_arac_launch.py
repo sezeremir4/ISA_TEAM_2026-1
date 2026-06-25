@@ -18,7 +18,8 @@ def generate_launch_description():
             package='otonom_arac',
             executable='lane_detection_node',
             name='lane_detection_node',
-            output='log',
+            output='screen',
+            emulate_tty=True,
         ),
         
         #Todo:Lidar Node — yüksek frekanslı, log dosyasına

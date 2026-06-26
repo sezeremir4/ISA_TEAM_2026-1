@@ -34,9 +34,13 @@ class ControlNode(Node):
         # center_bias: araba ortadayken ölçülen açıyı nötrle.
         # Ölçüm (2026-06-23, kamera yeniden ayar sonrası, şerit ortası, duraklı): ≈ +1.9°
         self.declare_parameter('steer_center_bias', 1.9)
-        self.declare_parameter('steer_deadzone', 3.0)
-        # gain=0.4: mech_bias=0 ile deadzone sınırında int(3×0.4)=1 → saf proportional
-        self.declare_parameter('steer_gain', 0.4)
+        # deadzone=2.5: 3.0'dan düşürüldü — etkili düzeltme açısı 5.0°'den 3.4°'ye indi.
+        # Matematiksel gerekçe: int(deadzone × gain) >= firmware DUMEN_DEADZONE(2) olmalı.
+        # 2.5 × 0.60 = 1.5 → boundary'de 1, angle=3.4°'de 2 → gölge bölgesi 2°'den 0.9°'ye indi.
+        self.declare_parameter('steer_deadzone', 2.5)
+        # gain=0.60: 0.4'ten artırıldı — firmware deadzone (±2°) ile uyumlu gölge bölgesini kapatır.
+        # Boundary: int(2.5×0.60)=1, angle=3.4°: int(3.4×0.60)=2 → firmware bu noktadan itibaren aktif.
+        self.declare_parameter('steer_gain', 0.60)
         self.declare_parameter('steer_rate', 5.0)
         # mech_bias=0: sıçrama yok, saf proportional kontrol
         self.declare_parameter('steer_mech_bias', 0.0)
@@ -414,6 +418,8 @@ class ControlNode(Node):
             if self.current_angle is not None:
                 print('[CONTROL] ⚠ Lane angle zaman aşımı — açı sıfırlandı', flush=True)
             self.current_angle = None
+            # D-term zaman damgasını sıfırla: veri döndüğünde stale dt ile spike önlenir
+            self._last_err_time = None
 
         if self.state == 'lane_following':
             if self.engel_durumu == 2:
@@ -460,7 +466,9 @@ class ControlNode(Node):
                 elif self.current_angle is not None:
                     self.send_control_command(self._corrected_angle(), ileri_geri=self.base_speed, vites=0)
                 else:
-                    self.get_logger().debug('Aci verisi yok, bekliyorum')
+                    # Şerit verisi yok: stale komutu sıfırla, araç düz gitsin
+                    self.send_control_command(0, ileri_geri=self.base_speed, vites=0)
+                    self.get_logger().debug('Aci verisi yok — sag_sol=0 gonderildi')
             return  # FIX BUG-1: explicit return, elif chain'e düşmemek için
 
 

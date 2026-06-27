@@ -57,7 +57,9 @@ class ControlNode(Node):
         #   steer_max 15  → teker en fazla ~15° kırar, sonra ortalar.
         # NOT: kavşak/tabela dönüşleri (sag_don, girilmez_sol vb.) bu sınırdan etkilenmez,
         #      onlar ayrı state'lerde sabit değerle sürülür.
-        self.declare_parameter('steer_max', 32.0)
+        # 2026-06-28: 32.0 → 15.0. Düz yolda ani "tam sol" kırış + teker mekanik
+        #   limitten çıkma sorunu için lane-following tavanı düşürüldü (tam kilidin ~%30'u).
+        self.declare_parameter('steer_max', 15.0)
         # steer_kh: YÖN (heading) sönümleme kazancı — ADIM 3.
         # Araba merkeze doğru dönerken heading pozitif → komuttan çıkarılınca
         # aşımı önceden keser (phase-lead). 0.0 = kapalı. Sahada: 0.15 ile başla.

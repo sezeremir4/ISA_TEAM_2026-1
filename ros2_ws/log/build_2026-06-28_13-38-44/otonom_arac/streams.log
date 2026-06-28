@@ -1,0 +1,28 @@
+[0.493s] Invoking command in '/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac': PYTHONPATH=/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build --no-deps symlink_data --force
+[0.711s] running develop
+[0.866s] running egg_info
+[0.866s] writing otonom_arac.egg-info/PKG-INFO
+[0.866s] writing dependency_links to otonom_arac.egg-info/dependency_links.txt
+[0.866s] writing entry points to otonom_arac.egg-info/entry_points.txt
+[0.866s] writing requirements to otonom_arac.egg-info/requires.txt
+[0.866s] writing top-level names to otonom_arac.egg-info/top_level.txt
+[0.868s] reading manifest file 'otonom_arac.egg-info/SOURCES.txt'
+[0.869s] writing manifest file 'otonom_arac.egg-info/SOURCES.txt'
+[0.915s] running build_ext
+[0.915s] Creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom-arac.egg-link (link to .)
+[0.916s] Installing camera_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.916s] Installing control_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.916s] Installing encoder_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.916s] Installing gui_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.916s] Installing joystick_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.917s] Installing lane_detection_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.917s] Installing lidar_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.917s] Installing object_detection_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.917s] Installing teensy_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.917s] 
+[0.917s] Installed /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac
+[0.917s] running symlink_data
+[0.917s] symbolically linking /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/resource/otonom_arac -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/ament_index/resource_index/packages
+[0.917s] symbolically linking /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/package.xml -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac
+[0.917s] symbolically linking /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/launch/otonom_arac_launch.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/launch
+[0.942s] Invoked command in '/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac' returned '0': PYTHONPATH=/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build --no-deps symlink_data --force

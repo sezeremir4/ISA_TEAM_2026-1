@@ -8,3 +8,4 @@ lane_detection_node = otonom_arac.nodes.perception.lane_detection_node:main
 lidar_node = otonom_arac.nodes.sensors.lidar_node:main
 object_detection_node = otonom_arac.nodes.perception.object_detection_node:main
 teensy_node = otonom_arac.nodes.control.teensy_node:main
+

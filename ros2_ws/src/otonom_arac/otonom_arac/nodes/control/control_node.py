@@ -33,7 +33,7 @@ class ControlNode(Node):
         self.declare_parameter('steer_sign', 1.0)
         # center_bias: araba ortadayken ölçülen açıyı nötrle.
         # Ölçüm (2026-06-23, kamera yeniden ayar sonrası, şerit ortası, duraklı): ≈ +1.9°
-        self.declare_parameter('steer_center_bias', 1.9)
+        self.declare_parameter('steer_center_bias', 0.6)
         # deadzone=1.0: 2.5'ten düşürüldü — küçük açı düzeltmeleri artık filtreden geçiyor.
         # Matematiksel gerekçe: int(deadzone × gain) >= firmware DUMEN_DEADZONE(2) olmalı.
         # 1.0 × 1.50 = 1.5 → boundary'de 1; angle=2.8°'de int(0.9×1.5)=1 → firmware eşiğini

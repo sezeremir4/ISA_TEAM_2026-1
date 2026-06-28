@@ -1,0 +1,113 @@
+[0.375s] Invoking command in '/home/isateam/ISA_TEAM_2026/ros2_ws/src/otonom_arac': PYTHONPATH=/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/otonom_arac build --build-base /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build install --record /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/install.log --single-version-externally-managed install_data
+[0.506s] running egg_info
+[0.506s] creating ../../build/otonom_arac/otonom_arac.egg-info
+[0.506s] writing ../../build/otonom_arac/otonom_arac.egg-info/PKG-INFO
+[0.506s] writing dependency_links to ../../build/otonom_arac/otonom_arac.egg-info/dependency_links.txt
+[0.506s] writing entry points to ../../build/otonom_arac/otonom_arac.egg-info/entry_points.txt
+[0.506s] writing requirements to ../../build/otonom_arac/otonom_arac.egg-info/requires.txt
+[0.506s] writing top-level names to ../../build/otonom_arac/otonom_arac.egg-info/top_level.txt
+[0.507s] writing manifest file '../../build/otonom_arac/otonom_arac.egg-info/SOURCES.txt'
+[0.507s] reading manifest file '../../build/otonom_arac/otonom_arac.egg-info/SOURCES.txt'
+[0.508s] writing manifest file '../../build/otonom_arac/otonom_arac.egg-info/SOURCES.txt'
+[0.508s] running build
+[0.508s] running build_py
+[0.508s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build
+[0.508s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib
+[0.508s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac
+[0.508s] copying otonom_arac/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac
+[0.509s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes
+[0.509s] copying otonom_arac/nodes/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes
+[0.509s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/perf
+[0.509s] copying otonom_arac/perf/metrics.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/perf
+[0.509s] copying otonom_arac/perf/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/perf
+[0.509s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/testing
+[0.509s] copying otonom_arac/nodes/testing/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/testing
+[0.509s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception
+[0.509s] copying otonom_arac/nodes/perception/lane_detection_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception
+[0.509s] copying otonom_arac/nodes/perception/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception
+[0.509s] copying otonom_arac/nodes/perception/object_detection_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception
+[0.509s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/gui
+[0.510s] copying otonom_arac/nodes/gui/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/gui
+[0.510s] copying otonom_arac/nodes/gui/gui_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/gui
+[0.510s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] copying otonom_arac/nodes/sensors/lidar_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] copying otonom_arac/nodes/sensors/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] copying otonom_arac/nodes/sensors/joystick_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] copying otonom_arac/nodes/sensors/encoder_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] copying otonom_arac/nodes/sensors/camera_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors
+[0.510s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control
+[0.510s] copying otonom_arac/nodes/control/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control
+[0.510s] copying otonom_arac/nodes/control/control_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control
+[0.510s] copying otonom_arac/nodes/control/teensy_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control
+[0.510s] running install
+[0.510s] running install_lib
+[0.510s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac
+[0.511s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes
+[0.511s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/testing
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/testing/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/testing
+[0.511s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception/lane_detection_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/perception/object_detection_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes
+[0.511s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/gui
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/gui/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/gui
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/gui/gui_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/gui
+[0.511s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.511s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors/lidar_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors/joystick_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors/encoder_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/sensors/camera_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors
+[0.512s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control/control_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/nodes/control/teensy_node.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control
+[0.512s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/perf
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/perf/metrics.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/perf
+[0.512s] copying /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build/lib/otonom_arac/perf/__init__.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/perf
+[0.512s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/__init__.py to __init__.cpython-310.pyc
+[0.512s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/testing/__init__.py to __init__.cpython-310.pyc
+[0.512s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception/lane_detection_node.py to lane_detection_node.cpython-310.pyc
+[0.515s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception/__init__.py to __init__.cpython-310.pyc
+[0.515s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/perception/object_detection_node.py to object_detection_node.cpython-310.pyc
+[0.516s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/__init__.py to __init__.cpython-310.pyc
+[0.516s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/gui/__init__.py to __init__.cpython-310.pyc
+[0.516s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/gui/gui_node.py to gui_node.cpython-310.pyc
+[0.519s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors/lidar_node.py to lidar_node.cpython-310.pyc
+[0.520s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors/__init__.py to __init__.cpython-310.pyc
+[0.520s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors/joystick_node.py to joystick_node.cpython-310.pyc
+[0.521s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors/encoder_node.py to encoder_node.cpython-310.pyc
+[0.522s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/sensors/camera_node.py to camera_node.cpython-310.pyc
+[0.524s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control/__init__.py to __init__.cpython-310.pyc
+[0.524s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control/control_node.py to control_node.cpython-310.pyc
+[0.527s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/nodes/control/teensy_node.py to teensy_node.cpython-310.pyc
+[0.528s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/perf/metrics.py to metrics.cpython-310.pyc
+[0.528s] byte-compiling /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac/perf/__init__.py to __init__.cpython-310.pyc
+[0.528s] running install_data
+[0.528s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/ament_index
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/ament_index/resource_index
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/ament_index/resource_index/packages
+[0.529s] copying resource/otonom_arac -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/ament_index/resource_index/packages
+[0.529s] copying package.xml -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/launch
+[0.529s] copying launch/otonom_arac_launch.py -> /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/launch
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/urdf
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/worlds
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/meshes
+[0.529s] creating /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/share/otonom_arac/config
+[0.529s] running install_egg_info
+[0.530s] Copying ../../build/otonom_arac/otonom_arac.egg-info to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages/otonom_arac-0.0.0-py3.10.egg-info
+[0.530s] running install_scripts
+[0.543s] Installing camera_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.543s] Installing control_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.543s] Installing encoder_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing gui_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing joystick_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing lane_detection_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing lidar_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing object_detection_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] Installing teensy_node script to /home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/otonom_arac
+[0.544s] writing list of installed files to '/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/install.log'
+[0.557s] Invoked command in '/home/isateam/ISA_TEAM_2026/ros2_ws/src/otonom_arac' returned '0': PYTHONPATH=/home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/otonom_arac build --build-base /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/build install --record /home/isateam/ISA_TEAM_2026/ros2_ws/build/otonom_arac/install.log --single-version-externally-managed install_data

@@ -1,4 +1,4 @@
 import sys
-if sys.prefix == '/opt/homebrew/opt/python@3.11/Frameworks/Python.framework/Versions/3.11':
+if sys.prefix == '/usr':
     sys.real_prefix = sys.prefix
-    sys.prefix = sys.exec_prefix = '/Users/faikaktss/ISA_TEAM_ANAKOD1/ros2_ws/install/otonom_arac'
+    sys.prefix = sys.exec_prefix = '/home/isateam/ISA_TEAM_2026/ros2_ws/install/otonom_arac'

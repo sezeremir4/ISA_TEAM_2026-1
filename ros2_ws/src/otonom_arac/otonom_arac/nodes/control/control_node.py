@@ -19,9 +19,11 @@ class ControlNode(Node):
 
         self.declare_parameter('arduino_port', '/dev/ttyUSB11')
         self.declare_parameter('arduino_baudrate', 9600)
-        # Temel sürüş hızı: sahada --ros-args -p base_speed:=119 ile değiştirilebilir
-        # Manuel mod 119 PWM ile sorunsuz çalışıyor; otonom da aynı değeri kullanır.
-        self.declare_parameter('base_speed', 119)
+        # Temel sürüş hızı: sahada --ros-args -p base_speed:=110 ile değiştirilebilir.
+        # NOT: Bu değer CH3 alanı olarak Teensy'ye gider; fakat firmware otonom modda
+        # (Ardadeneme3.ino) otonom() çağrısına hız geçirmediği için gerçek otonom hız
+        # otonom.h'deki varsayılan (hiz=110) ile belirlenir. Tutarlılık için eşit tutuldu.
+        self.declare_parameter('base_speed', 110)
         # ── DİREKSİYON AYAR PARAMETRELERİ (otonom şerit takibi) ──
         # Hepsi canlı ayarlanabilir: ros2 param set /control_node <param> <değer>
         # steer_sign:        Direksiyon ters bağlıysa -1 yap (araç şeritten kaçıyorsa).

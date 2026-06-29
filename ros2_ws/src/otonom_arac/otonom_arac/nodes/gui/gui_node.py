@@ -655,7 +655,7 @@ class MainWindow(QWidget):
                     node.realsense_render_age_ms = (now_ns - rs_ns) / 1e6
 
             if bev_snap is not None and bev_ver != self._last_versions['bev']:
-                self._show_frame(self.label_birdeye, bev_snap)
+                self._show_frame(self.label_birdeye, bev_snap, smooth=True)
                 self._last_versions['bev'] = bev_ver
                 node._gui_bev_fps.tick()
                 if bev_ns:
@@ -697,7 +697,7 @@ class MainWindow(QWidget):
             node._gui_render_timer.stop()
             node._perf.tick()
 
-    def _show_frame(self, label, frame):
+    def _show_frame(self, label, frame, smooth=False):
         fh, fw = frame.shape[:2]
         lw, lh = label.width(), label.height()
 
@@ -718,7 +718,11 @@ class MainWindow(QWidget):
         _scaled_ms = 0.0
         if lw > 0 and lh > 0 and (w != lw or h != lh):
             _t0 = time.monotonic()
-            pixmap = pixmap.scaled(lw, lh, Qt.KeepAspectRatio, Qt.FastTransformation)
+            # smooth=True (yalnızca BEV): küçük 320×240 görüntü panele bilineer büyütülür
+            # → blok/pikselli görünüm gider. Tek bir GUI-thread scaled() çağrısı, pipeline
+            # FPS'ine etkisiz (kamera/şerit node'ları ayrı; BEV çözünürlüğü değişmiyor).
+            _mode = Qt.SmoothTransformation if smooth else Qt.FastTransformation
+            pixmap = pixmap.scaled(lw, lh, Qt.KeepAspectRatio, _mode)
             _scaled_ms = (time.monotonic() - _t0) * 1000.0
 
         label.setPixmap(pixmap)
